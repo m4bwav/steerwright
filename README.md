@@ -31,7 +31,7 @@ python skills/steerwright/scripts/sw.py review "My game"    # weekly review on a
 python skills/steerwright/scripts/sw.py apply-review        # apply the answers
 ```
 
-Python 3.9 or later, standard library only. Tests: `python -m unittest discover -s tests`.
+New to this? Start with [Getting started](https://github.com/m4bwav/steerwright/wiki/Getting-Started). [Python 3.9 or later](https://github.com/m4bwav/steerwright/wiki/Install-Python), standard library only. Tests: `python -m unittest discover -s tests`.
 
 ## Works with
 
