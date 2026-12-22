@@ -1,58 +1,76 @@
 ---
 name: steerwright
-description: "Project management for one maker with many projects: a registry of every project, local pages with health, flow charts and Monte Carlo forecasts, weekly keep / table / abandon reviews on askwright pages, an inbox of everything waiting on the user, and a safe cleanup of leftover worktrees, branches and servers. Use on 'how are my projects doing', 'review my projects', 'should I table X', 'when will X be done', 'too many projects', 'what is waiting on me', 'clean up leftover worktrees', or any project management question (Gantt, Kanban, Shape Up, flow metrics). Not for picking the next game task (grindwright) or chaining sessions (chainwright)."
+description: "Project management for one maker with many projects: a registry of every project with its health, local pages with flow charts and Monte Carlo forecasts, weekly keep / table / abandon reviews on askwright pages, an inbox of everything waiting on the user, and a safe cleanup of leftover worktrees, branches and servers. Use on 'how are all my projects doing', 'which ones are stalled', 'I have too many projects going at once', 'should I table X', 'when will X be done at this rate', 'review my projects', 'what is waiting on me', 'clean up the leftover worktrees and old branches', or a question about project management methods and tools (Kanban, Shape Up, kill criteria, a task tracker for coding agents). Not for picking the next task inside one game (grindwright), chaining sessions (chainwright) or drawing one chart (chartwright)."
 ---
 
 # Steerwright
 
-Every project should be moving, parked on purpose with a wake condition, or closed. Steerwright keeps the list, shows the evidence, and asks Mark the keep / table / abandon question. Mark decides; steerwright never changes a project's status without his answer.
+Every project should be moving, parked on purpose with a wake condition, or closed. Steerwright keeps the list, shows the evidence and asks the user the keep / table / abandon question. The user decides: a project's status changes only on their answer or explicit word.
 
-Script: `scripts/sw.py` (Python 3.9+, standard library), with `scripts/inbox.py` and `scripts/tidy.py` loaded beside it. Registry: `~/.steerwright/projects.json` (override with `STEERWRIGHT_HOME`). It reads askwright, chainwright and grindwright homes and project folders and never writes them.
+Script: `scripts/sw.py` (Python 3.9+, standard library), with `inbox.py` and `tidy.py` beside it. Registry: `~/.steerwright/projects.json`. It reads the homes of askwright, chainwright and grindwright and the project folders, and never writes them.
 
 ## Commands
 
 | Task | Command |
 |---|---|
-| Find projects (askwright, chainwright, grindwright, HANDOFF.md) | `sw.py discover [--root DIR] [--since 30] [--apply]` |
-| Add, rename, merge | `sw.py add NAME --path P --kind game --goal ... --done-when ...`, `sw.py rename OLD NEW`, `sw.py merge A B --into C` |
-| Portfolio and one project | `sw.py status [NAME] [--json]` |
-| Items, milestones, risks | `sw.py item NAME add "title"`, `sw.py milestone NAME add "Vertical slice" --date 2026-12-01`, `sw.py risk NAME add "GPU busy" --likelihood high --impact med --plan ...` |
-| Forecast | `sw.py forecast NAME` (Monte Carlo on weekly throughput: 50/85/95 % dates) |
+| Find projects | `sw.py discover [--root DIR] [--since 30] [--apply]`: proposals from the three sibling plugins and from folders with a HANDOFF.md under `--root`, `discover_roots` or the current folder. Folders that hold plugins or skills come as one project; `--no-group` lists each |
+| Add, change, rename, merge | `sw.py add NAME --path P --kind game --goal ... --done-when ... [--target DATE]`, `sw.py set NAME [same flags, --target none clears]`, `sw.py rename OLD NEW`, `sw.py merge A B --into C` (C exists) |
+| Portfolio, one project | `sw.py status [NAME] [--json] [--all]` |
+| Items, milestones, risks | `sw.py item NAME add "title"` (then `done` or `drop` with its id or title), `sw.py milestone NAME add "Vertical slice" --date 2027-02-01`, `sw.py risk NAME add "GPU busy" --likelihood high --impact med --plan ...` |
+| Forecast | `sw.py forecast NAME`: 50 / 85 / 95 % dates by Monte Carlo from full weeks of the project's own past (single days while it is younger than 8 weeks; none before 8 days). Quote the sample it prints |
 | Weekly review | `sw.py review NAME` writes and serves an askwright set; `sw.py apply-review [NAME]` applies answered sets |
-| Close or park by hand | `sw.py table NAME [--revisit DATE] [--wake "..."]` (no date: tabled indefinitely, never wakes on its own), `sw.py abandon NAME --why ... --keep ...`, `sw.py done NAME`, `sw.py activate NAME` |
-| Parking lot | `sw.py park NAME --lot LOT [--note "where it stands"]`: work at a good-enough cut that may be picked up again (finished films and the like). Shown on the Parking lot tab (`/parking`, one sub-tab per lot), outside the WIP count and the stall reviews; `sw.py activate NAME` picks one back up. |
-| Limits | `sw.py wip [N]` (Mark: 8), `sw.py stall [WEEKS]` (Mark: 8) |
-| What waits on Mark | `sw.py inbox [--json] [--fresh] [--source NAME] [--metrics]`: PRs, askwright sets (unanswered, answers unused), grindwright WAITING.md, HANDOFF "Waiting on Mark" bullets, backlog `#needs-mark` lines, stopped chains, evergreen due. Read-only, cached 15 min in `inbox-cache.json`, each collector fails soft with a note. Backlog folders: `inbox_backlogs` in config.json. Page: `/inbox` (Waiting on you tab), oldest first, grouped by project and kind, filters `?project= &kind= &source= &quick=1 &fresh=1`, an under-2-minutes lane (follows the filters). Each row has Open (the PR, or the askwright set on askwright's server) and, for answered sets, consume and dismiss buttons that copy the ask.py command; steerwright runs none of them. `--metrics`: decisions waiting per week, Mark-minutes queued and median age, overall and per project, from daily snapshots in `inbox-history.jsonl` (weeks before the first snapshot backfilled from today's ages, a lower bound); also a folded section on `/inbox` and a chart on each project page (cache only) |
-| Leftovers to clean | `sw.py tidy [--json] [--all] [--only worktrees, branches, servers or scratch]`: dry run, deletes and kills nothing. Each item is `safe` (merged and clean, empty folder, stale record; undo note with the SHA), `ask` (only Mark can say: files left in a wt folder, a gone branch with no merged PR, any local python or node server) or `keep` (dirty, unmerged, younger than `tidy_days`, a keeper port). Servers: netstat joined with quirkwright `qw.py pid`. Config: `tidy_roots`, `tidy_days` (3), `tidy_scratch_days` (7), `tidy_keep_ports` |
-| Remove leftovers | `sw.py tidy --apply [--only K] [--json]`: rescans, then removes only `safe` items, each rechecked just before the step: `git worktree remove` (never --force) and its branch, `git branch -d` (`-D` only when the PR was merged), empty wt folders, old scratch session folders, the stale server.json. Never a remote, never a server, never dirty work. Every step goes to `~/.steerwright/tidy-log.jsonl` with its undo note. Off until Mark has seen the dry run and said yes; then `"tidy_apply_ok": true` in config.json |
-| Pages | `sw.py up` starts steerwright, askwright and the chainwright/grindwright indexes and opens the main page; `sw.py down` stops only what `up` started; `sw.py shortcut` writes a desktop `.cmd` |
+| Close or park by hand | `sw.py table NAME [--revisit DATE] [--wake "..."]` (no date: tabled for good, never wakes by itself), `sw.py abandon NAME --why ... --keep ...`, `sw.py done NAME`, `sw.py activate NAME` |
+| Parking lot | `sw.py park NAME --lot LOT [--note "where it stands"]`: good enough for now, may be picked up again. Own tab (`/parking`), outside the WIP count and the stall reviews |
+| Limits | `sw.py wip [N]` (default 8), `sw.py stall [WEEKS]` (default 8) |
+| What waits on the user | `sw.py inbox [--json] [--fresh] [--source NAME] [--metrics]`, see below |
+| Leftovers | `sw.py tidy [--only worktrees, branches, servers or scratch] [--root DIR] [--all] [--json] [--apply]`, see below |
+| Pages | `sw.py up` starts the page servers and opens the main page, `sw.py down` stops only what `up` started, `sw.py shortcut` writes a desktop `.cmd`, `sw.py traffic PATH` serves a built repo-traffic dashboard at `/traffic` |
+
+## Setup once
+
+Ask the user for their name, GitHub login and project folders, and write `~/.steerwright/config.json`. Everything is optional:
+
+| Key | For |
+|---|---|
+| `owner`, `github_user` | The name notes use ("Waiting on Sam", `#needs-sam`) and the login for pull requests. Without them every name counts as the user and GitHub means the signed-in account |
+| `discover_roots`, `tidy_roots`, `inbox_backlogs` | Lists of folders: to search for projects, to scan for leftovers (none set: `tidy` needs `--root`), and with backlog files |
+| `inbox_aged_days` (14), `tidy_days` (3), `tidy_scratch_days` (7), `tidy_keep_ports` (47630, 47631) | Ages and ports that change what is flagged or kept |
+| `groups` | Folders that `discover` proposes as one project, by folder or by a word in the path: `[{"name": "Films", "kind": "film", "under": ["/home/sam/films"], "contains": ["trailer"]}]` |
+| `ask_py` | Path of askwright's `ask.py` when it is not found |
+
+## Inbox
+
+Read-only. It gathers pull requests, askwright sets with open questions or unused answers, grindwright WAITING.md, "Waiting on ..." bullets in HANDOFF.md, `#needs-...` backlog lines, stopped chains and due evergreen units, oldest first, by project. Cached for 15 minutes; a source that fails leaves a note instead of stopping the rest. The page `/inbox` adds filters, a lane for what takes under two minutes, a link to each thing, and buttons that *copy* the askwright command that clears it. `--metrics` counts decisions waiting per week, minutes queued and median age; weeks before the first snapshot are a lower bound.
+
+## Tidy
+
+A dry run deletes and stops nothing. `safe`: merged and clean, an empty folder, a stale record. `ask`: only the user can say (files left in a folder, a branch whose last commit is not in its merged pull request, any local server). `keep`: dirty, unmerged, or touched within `tidy_days`.
+
+`--apply` removes only the `safe` items: it scans again, rechecks each just before the step, uses `git worktree remove` without `--force`, never touches a remote or a server, and logs an undo note per step in `~/.steerwright/tidy-log.jsonl`. It is off until the user has seen a dry run and said yes; then set `"tidy_apply_ok": true`. One run at a time (`tidy.lock`).
 
 ## Weekly review
 
-Manual only (Mark's ruling). For each active project, quietest first when over the WIP limit:
-1. `sw.py review NAME`. It flags kill criteria: no progress for `stall_weeks`, 85 % forecast past the target, over the WIP limit, no definition of done, open asks. Its guess is low confidence. The findings page also lists what waits on Mark for this project and across all of them (oldest three, how many are older than `inbox_aged_days`, default 14) and the last tidy dry run's counts (read from `tidy-summary.json`, which every full `sw.py tidy` writes). It adds no questions.
-2. Tell Mark the set is up. Never fill an unanswered question with the guess.
-3. Later, `sw.py apply-review`. Keep stores the next three actions; table writes revisit date and wake condition (no date, or "Table indefinitely": parked with no wake date); abandon writes the post-mortem; then harvest anything reusable from an abandoned project into the right plugin or note.
+Only when the user asks. For each active project, quietest first when over the WIP limit:
 
-## Advice on demand
+1. `sw.py review NAME`. It checks the kill criteria: no progress for the stall weeks, 85 % forecast past the target, over the WIP limit, no definition of done, open questions. Its guess is low confidence. The page also shows the HANDOFF, what waits on the user and the last tidy counts.
+2. Say that the page is up. Never fill an unanswered question with the guess.
+3. Later `sw.py apply-review`. Keep stores the next three actions, table the revisit date and wake condition, abandon the post-mortem. Then move what is reusable from an abandoned project into the right plugin or note.
 
-Answer from the references and name the method: "Personal Kanban says...", "Annie Duke's kill criteria...". Use real numbers from `sw.py status --json` and `forecast`, and give forecasts as a range with confidence, never one date.
+## Advice
 
-- [history.md](references/history.md): Gantt to Shape Up and flow metrics.
-- [glossary.md](references/glossary.md): terms.
-- [charts.md](references/charts.md): which chart for which question and how to read it.
-- [rituals.md](references/rituals.md): which rituals fit a solo maker with agents.
-- [creative-and-solo.md](references/creative-and-solo.md): film, game, music, art, writing production; finish-or-kill and stall patterns.
-- [ai-and-pm-now.md](references/ai-and-pm-now.md): AI in PM tools and research, 2026.
-- [books.md](references/books.md): the reading list and what each book is for.
+Answer from the references and name the method ("Annie Duke's kill criteria..."). Use real numbers from `sw.py status --json` and `forecast`, and give a forecast as a range with its confidence, never one date.
+
+- [charts.md](references/charts.md): which chart for which question, how to compute and read it.
+- [rituals.md](references/rituals.md): which rituals fit a solo maker with agents, and a cadence.
+- [creative-and-solo.md](references/creative-and-solo.md): film, game, music, art and book production; finish or kill; WIP limits.
+- [ai-and-pm-now.md](references/ai-and-pm-now.md): what trackers do with agents and what it costs, trackers that live in the repository, research. Volatile.
+- [history.md](references/history.md), [glossary.md](references/glossary.md), [books.md](references/books.md): where methods come from and their current editions, terms, reading list.
 
 ## Rules
 
-- Repo traffic: `sw.py traffic PATH` (a repo-traffic clone or its data/dashboard.html) adds a "repo traffic" link and serves the built dashboard at /traffic; rebuild it with repo-traffic, not here. Review pages carry the project's HANDOFF and continue prompt so the person can judge next actions without opening files.
-- Read-only over sibling plugins. Kill by PID only. Pages bind 127.0.0.1.
-- STEERWRIGHT_HOME moves only steerwright's registry; askwright, chainwright and grindwright are still read from their own homes (ASKWRIGHT_HOME, CHAINWRIGHT_HOME, GRINDWRIGHT_HOME move those), so a scratch test still counts Mark's real open asks.
-- Status changes come from Mark's answers or his explicit word.
-- Item counts come from grindwright ledgers and `sw.py item`; projects without a ledger get a git and log proxy chart, which is activity, not scope.
+- Read-only over sibling plugins. Stop a process by its PID only. Pages bind to 127.0.0.1.
+- `STEERWRIGHT_HOME` moves only steerwright's own files. For a scratch test move `ASKWRIGHT_HOME`, `CHAINWRIGHT_HOME` and `GRINDWRIGHT_HOME` too, or the user's real open questions are counted.
+- Item counts come from grindwright ledgers and `sw.py item`. A project without either gets a chart of commits and log entries, which is activity, not scope.
 
 ## Step 0: freshness (every use, one read)
 
@@ -64,4 +82,4 @@ If the user corrects you, the same error happens twice, a workaround is found, o
 
 ## Maintenance
 
-Evergreen unit (tier `moderate`, every 30 days). Files: `evergreen.json`, [RESEARCH.md](RESEARCH.md), [CHANGELOG.md](CHANGELOG.md), [LEARNINGS.md](LEARNINGS.md), MAINTENANCE.md. Refresh with `evergreen-refresh`; test with `evergreen-test`.
+Evergreen unit (tier `moderate`). Files: `evergreen.json`, [RESEARCH.md](RESEARCH.md), [CHANGELOG.md](CHANGELOG.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md), [MAINTENANCE.md](MAINTENANCE.md). Refresh with `evergreen-refresh`; test with `evergreen-test`.

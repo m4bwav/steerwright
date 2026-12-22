@@ -14,7 +14,9 @@ It sits on top of three sibling plugins and only reads their files:
 
 - A registry at `~/.steerwright/projects.json`, filled by `sw.py discover` and kept by hand.
 - A local main page: every project with a health colour, last activity, open asks, running chains, grind counts and next action, a WIP warning and tabled projects whose revisit date has come.
-- A page per project: burn-up, cumulative flow, throughput, cycle time, aging work, a Monte Carlo forecast as a date range, milestones, risks and the decision log.
+- A page per project: burn-up, cumulative flow, throughput, cycle time, aging work, a Monte Carlo forecast as a date range, milestones, risks and the decision log. The forecast uses only full weeks of the project's own past and names its sample.
+- An inbox of everything that waits on you, across all projects: pull requests, unanswered decision pages, handoff notes, backlog lines, stopped chains. `sw.py inbox`, or the "Waiting on you" tab.
+- A safe cleanup of what agent sessions leave behind: `sw.py tidy` lists merged worktrees and branches, empty folders, old scratch folders and local servers, and changes nothing. `--apply` removes only what it can prove safe, after you have allowed it once, with an undo note for every step.
 - Your repo-traffic dashboard on the same site: `sw.py traffic PATH` once, then a "repo traffic" link on every page opens it at `/traffic`.
 - Weekly reviews show the project's HANDOFF and continue prompt, and a project can be tabled indefinitely (no wake date).
 - `sw.py up` and a desktop shortcut that start all the page servers; `sw.py down` stops what it started plus steerwright's own server.
@@ -29,7 +31,11 @@ python skills/steerwright/scripts/sw.py discover --apply    # write them
 python skills/steerwright/scripts/sw.py up                  # open the pages
 python skills/steerwright/scripts/sw.py review "My game"    # weekly review on an askwright page
 python skills/steerwright/scripts/sw.py apply-review        # apply the answers
+python skills/steerwright/scripts/sw.py inbox               # what waits on you
+python skills/steerwright/scripts/sw.py tidy --root DIR     # leftovers under DIR, a dry run
 ```
+
+Your name, GitHub login and project folders go into `~/.steerwright/config.json`; the keys are in [SKILL.md](skills/steerwright/SKILL.md) under "Setup once". Coming from 0.12 or older: these values used to be built in for one person, so set `owner`, `discover_roots`, `tidy_roots` and `inbox_backlogs` once.
 
 New to this? Start with [Getting started](https://github.com/m4bwav/steerwright/wiki/Getting-Started). [Python 3.9 or later](https://github.com/m4bwav/steerwright/wiki/Install-Python), standard library only. Tests: `python -m unittest discover -s tests`.
 

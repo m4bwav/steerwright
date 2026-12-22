@@ -1,76 +1,81 @@
-# AI and project management now (checked 2026-11-09; per source: "opened" = page or search result read, "(unverified)" = not confirmed)
+# AI and project management now (checked 2026-12-22)
 
-What the main tools do with AI, what the research says, and what it means for one person running agents. Everything in the tools section is **volatile**: vendors ship monthly, so recheck before quoting a feature. Some claims come from vendor pages and press, not independent tests; those are marked.
+What the trackers do with AI, what the research says, and what it means for one person running agents. The tools part is **volatile**: open the source before you quote a feature or a price. Vendor pages describe their own product; nothing here was tested.
 
-## The big shift: agents as assignees
+How sure each source is: "read" = page opened on 2026-12-22; "read Nov" = opened on 2026-11-09 and not again; "search" = seen in search results only, because the site refuses fetches.
 
-In 2025-2026 the trackers stopped treating AI as a chat box and started treating agents as workers you assign issues to. The unit of work moved from "a task a person does" to "a task an agent session does, and a person reviews".
+On this page: trackers and their agents, what a run costs, trackers in the repository, closures, agentic work tracking, research, what it means for one maker.
 
-- **Linear.** "Linear for Agents" (May 2025) made agents workspace members: assign them issues, add them to teams, @mention them. Codex delegation came in Dec 2025, with parallel runs and inbox pings when the agent needs input or work is ready to review. In June 2026 "coding sessions" let Linear's own agent write code through Claude Code or Codex. Linear's docs split *assign* (the human owner) from *delegate* (the agent doing it), so a person stays accountable. Volatile.
-  - https://linear.app/changelog/2025-05-20-linear-for-agents (checked 2026-11-09, opened)
-  - https://linear.app/changelog/2025-12-04-openai-codex-agent (checked 2026-11-09, opened)
-  - https://linear.app/changelog/2026-06-11-coding-sessions (checked 2026-11-09, opened)
-  - https://linear.app/docs/assigning-issues.md (unverified)
-- **Jira (Atlassian Rovo).** "Agents in Jira" opened in beta in late Feb 2026 and went GA for Jira Cloud Standard, Premium and Enterprise in May 2026 (Team '26). From 15 July 2026 Jira work can also be assigned to Claude Code, Cursor and GitHub Copilot (Futurum report). Rovo agents and third-party agents (GitHub Copilot coding agent, MCP partners) appear in the assignee dropdown, can be called into comments, and can be fired when an item reaches a workflow status. Rovo Dev takes work items to merge-ready PRs. Volatile; dates from Atlassian press and community posts.
-  - https://businesswire.com/news/home/20260224033792/en/Atlassian-Introduces-Agents-in-Jira-to-Drive-Human-AI-Collaboration-at-Enterprise-Scale (checked 2026-11-09 via search results; page did not load)
-  - https://community.atlassian.com/forums/Jira-articles/Introducing-Agents-in-Jira/ba-p/3194583 (checked 2026-11-09, opened)
-- **Asana.** "AI Teammates" announced Sept 2025, broader rollout through 2026 with a gallery of prebuilt and custom no-code teammates (spring release, 20 May 2026). Asana Dash is billed as "your AI chief of staff". The "30+ prebuilt agents" count and its date are (unverified). They live in Asana's Work Graph, so they see projects, owners and history. Volatile.
-  - https://asana.com/inside-asana/fall-release-2025 (unverified)
-  - https://asana.com/inside-asana/spring-release-2026 (checked 2026-11-09, opened)
-  - https://www.computerworld.com/article/4063082/asana-puts-ai-teammate-agents-to-work.html (unverified)
-- **Notion.** Notion 3.0 (Sept 2025) added an agent that works across pages and databases. Custom Agents launched 24 Feb 2026 (Notion 3.3, Business and Enterprise) and run on a schedule or trigger; from 4 May 2026 they use Notion credits, sold as an add-on. GA date (unverified). Volatile.
-  - https://www.notion.com/releases/2026-02-24 (checked 2026-11-09 via search)
-- **ClickUp.** "Brain" with Super Agents and Autopilot Agents; a paid AI add-on on top of a paid plan. Standups, summaries and task creation from chat. Volatile (unverified).
-- **monday.com.** Relaunched as an "AI Work Platform" (6 May 2026, agents for every customer) with agents on the boards; a Risk Analyzer watches schedule, dependency and workload risk and alerts people when work drifts. Volatile; from monday's own blog and roundups.
-  - https://siliconangle.com/2026/05/06/monday-com-relaunches-ai-work-platform-native-agents/ (checked 2026-11-09 via search)
-  - https://monday.com/w/use-cases/risk-management (Risk Analyzer; checked 2026-11-09 via search)
-- **Todoist.** Personal-scale AI: natural-language task capture, task breakdown (AI Assist), and an official MCP server so outside agents can read and write tasks (the Todoist connector in this environment exposes project-health and productivity-stats tools). Not checked in detail this pass. Volatile (unverified).
-- **GitHub Projects / Copilot.** Assign an issue to the Copilot coding agent and it opens a draft PR. Agent HQ (announced Universe, Oct 2025) adds "mission control" across web, VS Code, mobile and CLI; Claude and Codex were added as assignable agents on 4 Feb 2026 (public preview, Copilot Pro+ and Enterprise; each session uses one premium request). The same issue can go to several agents to compare PRs. Copilot's agent also works from Linear (GA July 2026) and Jira. Volatile.
-  - https://github.blog/ai-and-ml/github-copilot/how-to-orchestrate-agents-using-mission-control/ (unverified)
-  - https://github.blog/2026-02-04-pick-your-agent-use-claude-and-codex-on-agent-hq/ (checked 2026-11-09 via search)
-  - https://github.blog/changelog/2026-07-23-copilot-cloud-agent-for-linear-is-now-generally-available/ (checked 2026-11-09, opened)
-  - Copilot for Jira GA 25 June 2026: https://github.blog/changelog/2026-06-25-github-copilot-for-jira-is-now-generally-available (checked 2026-11-09 via search)
+## Trackers: agents as assignees
 
-### Common AI features across tools
-1. **Status summaries.** Draft weekly updates from issue activity. Good at "what changed", weak at "why it matters" and at noticing what did *not* happen.
-2. **Triage.** Suggest labels, duplicates, owners and priority on intake (Linear Triage Intelligence, Jira, ClickUp).
-3. **Forecasts and risk.** Flag slipping dates and overloaded people from history (monday Risk Analyzer, Asana). Only as good as the data; most solo projects have too little history for this to be meaningful.
-4. **Agents as assignees.** Hand an issue to an agent; it works in the background and comes back for review.
-5. **Capture.** Turn notes, meetings or voice into tasks.
+Since 2025 the trackers treat an agent as somebody you hand an issue to. A person stays the owner and the reviewer.
 
-## Height's shutdown
-Height marketed itself as an "autonomous project manager" with AI built in. It announced its shutdown in March 2025 (20 or 22 March; sources differ) and closed on 24 Sept 2025. The "3.5 years" and "$18M raised" figures are (unverified). Lesson: an AI-first tracker is not a moat, and tools die. Keep project state in plain files you own, so a tool's death costs nothing.
-- https://alternativeto.net/news/2025/3/height-project-management-tool-to-shut-down-by-september-2025 (checked 2026-11-09 via search; site blocks fetches; Height's own notice not found)
+| Tool | What agents do there, December 2026 | Sources |
+|---|---|---|
+| Linear | You assign an issue to a person and *delegate* it to an agent; the person stays responsible. Loops run recurring jobs on a schedule or an event. A Priority tab in the inbox holds what needs you. Workbench (beta) runs local and cloud agents side by side and shows which ones need attention | read: [assign and delegate](https://linear.app/docs/assigning-issues), [Loops, 20 July](https://linear.app/changelog/2026-07-20-introducing-loops), [Priority inbox, 3 Sept](https://linear.app/changelog/2026-09-03-priority-inbox), [Workbench, 17 Dec](https://linear.app/changelog/2026-12-17-orbit-launches) |
+| Jira | Any work item can go to Claude, Cursor, Codex, GitHub Copilot or Atlassian's own coding agent. Planning from a spec and agent loops are still behind a waitlist | read: [Jira for AI-native development](https://www.atlassian.com/software/jira/dev) (page dated 10 Dec) |
+| GitHub | Issues go to Copilot's cloud agent, or to Claude or Codex (public preview, every paid Copilot plan). Issues have their own statuses and each repository a board (public preview); since 21 Dec an agent can leave a *draft issue* for you to review | read: [third-party agents](https://docs.github.com/en/copilot/concepts/agent-capabilities/about-agents/about-third-party-coding-agents), [boards, 10 Dec](https://github.blog/changelog/2026-12-10-issue-statuses-and-repository-boards-public-preview-improvements-public-preview/), [draft issues, 21 Dec](https://github.blog/changelog/2026-12-21-issue-timeline-preview-on-by-default-and-draft-issue-status/) |
+| Asana | More than 30 prebuilt AI Teammates and a no-code builder; since 16 Dec a rule can hand a step to one. An official command line (13 Nov) answers in JSON, so an agent with a terminal can read and update tasks | read: [AI Teammates](https://asana.com/product/ai/ai-teammates), [rules](https://forum.asana.com/t/bring-ai-teammates-into-your-rules/1164142), [CLI](https://forum.asana.com/t/new-asana-cli-now-available/1161405) |
+| Notion | Custom Agents run on a schedule or a trigger; you can connect a ChatGPT plan to the Notion agent | read: [19 Oct post](https://www.notion.com/blog/notion-ai-more-for-less), [releases](https://www.notion.com/releases) |
+| ClickUp, monday.com | An assistant and agents inside the board; how far they go depends on the plan | read: [ClickUp prices](https://clickup.com/pricing), [monday prices](https://monday.com/pricing) |
+| Todoist | Tasks from speech (Ramble), and an official MCP server through which outside agents read and write tasks | read: [product updates](https://www.todoist.com/help/todoist/product-updates) |
+
+The AI in these tools is good at drafting a status from activity, suggesting labels and duplicates on intake, and turning notes or speech into tasks. It is weak at noticing what did *not* happen. Its risk scores learn from history, and one maker's project has too little of it.
+
+## What an agent run costs
+
+In 2026 these vendors moved to metered AI credits, so a seat price no longer tells you what a run costs. Set a spending limit before you hand over a batch.
+
+| Tool | Billing | Source, read |
+|---|---|---|
+| GitHub Copilot | All plans bill by AI credits since 1 June; cloud agents also use Actions minutes. The old "one premium request per session" is gone | [1 June](https://github.blog/changelog/2026-06-01-updates-to-github-copilot-billing-and-plans/), [agents](https://docs.github.com/en/copilot/concepts/agent-capabilities/about-agents/about-third-party-coding-agents) |
+| Linear | A coding session costs the tokens at the provider's price plus $0.25 per 20 minutes of sandbox. Your own API key works on every plan; a ChatGPT or Claude subscription does not count as one | [20 Aug](https://linear.app/changelog/2026-08-20-coding-environments), [12 Nov](https://linear.app/changelog/2026-11-12-bring-your-own-key) |
+| Notion | Business and Enterprise seats include monthly credits since 19 Oct; more can be bought | [19 Oct](https://www.notion.com/blog/notion-ai-more-for-less) |
+| ClickUp | Credits per user and month: Core $9 with 1,000, Business $17 with 1,500 (billed yearly) | [prices](https://clickup.com/pricing) |
+| monday.com | Credits per month: Basic $9 a seat with 1,000, Standard $12 with 2,000, Pro $19 with 3,000 (billed yearly) | [prices](https://monday.com/pricing) |
+
+## Trackers that live in the repository
+
+For one maker with agents these fit better than a hosted tracker: the tasks are files or a database next to the code, and any agent can read them. READMEs, releases and licence files read 2026-12-22.
+
+| Tool | What it is | State |
+|---|---|---|
+| [Backlog.md](https://github.com/MrLesk/Backlog.md) | One Markdown file per task in git, with a command line, a terminal board and a web board. You review the spec, then the plan, then the code; agents put their questions in a "Waiting for you" inbox | MIT, 2.0.5 of 21 Dec 2026 |
+| [Beads](https://github.com/gastownhall/beads) | A dependency graph for agents in a versioned Dolt database: `bd ready` lists what nothing blocks, `bd update <id> --claim` takes it. Hash ids, so parallel branches do not collide | MIT, 1.4.2 of 21 Dec 2026 |
+| [Task Master](https://github.com/eyaltoledano/claude-task-master) | Splits a requirements document into tasks for coding agents | MIT text under its own licence title; last release March 2026 |
+| [markplane](https://github.com/zerowand01/markplane) | Roadmap, epics and tasks as Markdown | Apache-2.0, 0.1.8, small |
+
+Steerwright does not read their task files. A project that uses one shows its commits and log entries as activity; put the few items you want forecast in `sw.py item`.
+
+## Tools that closed
+
+Keep project state in plain files you own, so that a tool's end costs nothing.
+
+- Height, an "autonomous project manager" with AI built in, closed on 24 Sept 2025 ([notice, search](https://alternativeto.net/news/2025/3/height-project-management-tool-to-shut-down-by-september-2025)).
+- Vibe Kanban's company closed on 10 April 2026; the board lives on as a community project ([read](https://vibekanban.com/blog/shutdown)).
+- Microsoft Project Online ended on 30 Sept 2026 ([read](https://techcommunity.microsoft.com/blog/plannerblog/microsoft-project-online-is-retiring-what-you-need-to-know/4450558)).
+- Microsoft To Do's apps stop on 30 June 2027. Tasks are not moved to Planner, and personal accounts need another app ([read](https://9to5google.com/2026/11/20/microsoft-to-do-shut-down-wunderlist/)). Export before then.
 
 ## Agentic work tracking
-- The unit of work is now a **session**: a bounded run by an agent with a goal, a result and a handback. Trackers record who delegated, which agent ran, and what came back (Linear's agent sessions, GitHub mission control, Jira assignee agents).
-- **A person stays accountable.** Every vendor keeps a human owner separate from the agent doing the work.
-- **Review is the bottleneck.** Agents can open more PRs than a person can read. GitHub and Linear both pitch "inbox when the agent needs you" as the core feature, which tells you where the constraint is.
-- **Human attention is the scarce resource.** When doing is cheap, the costly steps are deciding what to do, answering the agent's questions, and judging the output. A good system batches those, makes each one quick (one decision, a default guess), and never asks a person something an agent could answer itself.
+
+- The unit of work is a **session**: one bounded run with a goal, a result and a handback. Trackers record who delegated it, which agent ran and what came back.
+- Review is the bottleneck, and there are numbers for it now. In telemetry from 22,000 developers on 4,000 teams (Faros, March 2026) the median review took 441.5 % longer as teams moved to heavy AI use, and 31.3 % more pull requests were merged with no review at all. GitClear counts about four times the code from daily AI users for about 12 % more output than their own year before. Both sell into this market ([Osmani, O'Reilly Radar, 26 June 2026, read](https://www.oreilly.com/radar/agentic-code-review/)).
+- Your attention is the scarce part. The new features above (Linear's Priority tab and Workbench, GitHub's draft issues, Backlog.md's inbox) all do one thing: collect what waits on you. Batch those decisions, make each one quick, and never ask a person what an agent could find out.
 
 ## What the research says
 
-- **METR RCT (July 2025).** 16 experienced open-source developers, 246 tasks in their own large repos, Cursor with Claude 3.5/3.7 Sonnet. With AI allowed, tasks took **19% longer**. Developers expected 24% faster and afterwards still believed they were 20% faster. Time shifted from coding to prompting, waiting, reviewing and idling. Small sample, mature codebases, early-2025 tools.
-  - https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/ (19% slower confirmed via the 2026 update, checked 2026-11-09, opened)
-- **METR update (Feb 2026).** The follow-up could not give a clean number: 30-50% of developers held back tasks they did not want to do without AI, which biases the estimate. Late-2025 raw estimates: original developers 18% faster (CI -38% to +9%), new developers 4% faster (CI -15% to +9%); METR calls these very weak evidence, likely biased low, and is redesigning the study. So "18% faster" is METR's number but not a finding it stands behind. **Volatile.**
-  - https://metr.org/blog/2026-02-24-uplift-update/ (checked 2026-11-09, opened)
-  - Takeaway: people misjudge their own speed with AI. Measure finished outcomes, not felt speed.
-- **Gartner (June 2025).** Predicts over 40% of agentic AI projects will be cancelled by end of 2027 (cost, unclear value, weak risk controls). Warns of "agent washing"; estimates about 130 real agentic vendors. Also predicts 15% of day-to-day work decisions made autonomously by 2028 and 33% of enterprise apps including agentic AI by 2028. Predictions, not measurements.
-  - https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027 (checked 2026-11-09 via search: 40% by end of 2027 and about 130 real vendors confirmed; the two 2028 figures (unverified); gartner.com blocks fetches)
-- **PMI.** PMI's GenAI reports ("First Movers' Advantage", 500 GenAI-using project professionals; "The Project Professional's GenAI Journey", about 2,000 people in 12 countries) find use concentrated in drafting, summaries and reports, with leaders seeing gains where data and governance are in place. Exact figures (unverified).
-  - https://www.pmi.org/about/press-media/press-releases/genai-adoption-research (unverified; pmi.org blocks fetches)
-- **Smartsheet 2026 PPM Priorities Report.** 1,651 PPM professionals: 97% experimenting with AI, only 46% trust it to act without human supervision. Vendor survey, seven countries, Aug-Sept 2025.
-  - https://www.smartsheet.com/ppm-priorities-report-2026-mobile (checked 2026-11-09, opened)
-- **Global AIPM Survey 2025** (Vargas and Nieto-Rodriguez, not PMI): 870 respondents in 97 countries; over 70% expect AI to co-pilot portfolios within three years. Self-report (unverified).
-- **AI status reports.** No strong independent study found on whether AI-written status reports improve outcomes. Vendor claims are about time saved writing them. The known risk is "watermelon" status: green outside, red inside. A summary built from activity hides work that stalled silently, because stalled work makes no activity.
+- METR's trial of July 2025: 16 experienced open-source developers, 246 tasks in their own large repositories. With AI allowed the tasks took **19 % longer**, while the developers believed they had been 20 % faster ([read Nov](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/)).
+- METR's follow-up of Feb 2026 has no clean number: 30 to 50 % of the developers held back tasks they did not want to do without AI. The raw estimates (18 % faster for the original group, 4 % for new people, both intervals crossing zero) are "very weak evidence" in METR's own words ([read Nov](https://metr.org/blog/2026-02-24-uplift-update/)). No newer result of that study was out on 2026-12-22.
+- METR's pilot of 30 Nov 2026 compares two models instead of AI with no AI: 17 developers assigned at random, one fixed task, eight hours each. The newer model reached the older one's eight-hour result after about 4.4 hours, 1.8 times as fast, with an interval of 0.98 to 3.7, so not significant ([read](https://metr.org/notes/2026-11-30-measuring-ai-uplift-on-a-fixed-research-task/)). Takeaway from all three: measure finished work, not felt speed.
+- Gartner (June 2025) predicts that over 40 % of agentic AI projects will be cancelled by the end of 2027. A prediction, not a measurement; still quoted unchanged in 2026 ([search](https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027)).
+- Surveys measure use, not results. Smartsheet's 2026 report: 97 % of 1,651 project professionals try AI and 46 % trust it to act unsupervised ([read](https://www.smartsheet.com/ppm-priorities-report-2026-mobile)). APM, Sept 2025: 70 % of 1,000 say their organisation uses it, against 36 % in 2023 ([read](https://www.apm.org.uk/news/ai-use-in-project-management-nearly-doubles-in-just-two-years-apm-survey-finds/)).
+- No strong independent study was found on whether AI-written status reports improve results. The known risk is "watermelon" status, green outside and red inside: a summary built from activity hides the work that stalled, because stalled work makes no activity.
 
-## What this means for a solo maker running agents
-- Treat yourself as the reviewer and decider, not the doer. Your minutes are the budget; agent hours are cheap.
-- Make the agent session the unit of work. Each one gets a goal, a done check, and a handback written to disk.
-- Keep state in plain files in the repo (HANDOFF, log, plans). Trackers die (Height); files survive.
-- Count finished things, not activity or felt speed. METR shows people overrate their AI speed-up.
-- Limit work waiting on you, not just work in progress. A queue of unreviewed agent output is the real WIP.
-- Batch your decisions: one page, one question each, a default guess, quick to answer.
-- Watch for silent stalls. A project with no commits and no log entries is not "on track"; flag it by date of last real progress.
-- Be sceptical of forecasts on thin data. A solo project has too little history for tool-made risk scores to mean much; use simple age and last-touched dates instead.
-- Many agent projects get cancelled (Gartner's 40%). Decide kill criteria at the start, so cancelling is a planned outcome, not a failure.
+## What this means for one maker with agents
+
+- You are the reviewer and the decider. Your minutes are the budget; agent hours are cheap.
+- Give each session a goal, a done check and a handback written to disk.
+- Limit what waits on you, not only what is in progress. A pile of unreviewed agent output is the real WIP; the default cap is in [creative-and-solo.md](creative-and-solo.md).
+- Count finished things. People overrate their own speed with AI.
+- Look for silence. No commits and no log entries is not "on track"; go by the date of the last real progress.
+- Write the kill criteria at the start, so that stopping is a planned outcome.

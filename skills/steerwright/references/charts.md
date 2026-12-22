@@ -1,16 +1,18 @@
 # Project charts: what each shows, what it needs, how to read it
 
-Purpose: pick the right chart for a solo maker's project and compute it from a plain item log with stdlib Python.
+Purpose: pick the right chart for a solo maker's project and compute it from a plain item log with stdlib Python. Start with the table at the end, "Which chart when".
 
-Sources checked 2026-11-09 (from the literature; URLs are the canonical pages):
+On this page: data model, Gantt, PERT, burn-down, burn-up, cumulative flow, cycle time scatterplot, aging WIP, throughput, Monte Carlo, earned value, risk matrix, roadmap, Kanban board, hill chart, which chart when.
+
+Sources (links checked 2026-12-22; the methods come from the books):
 - Daniel Vacanti, *Actionable Agile Metrics for Predictability* (2015) and *When Will It Be Done?* (2020): https://actionableagile.com/books/
-- The Kanban Guide (Vacanti and Coleman, current v2025.5, May 2025; checked 2026-11-09, opened): https://kanbanguides.org/english/
+- The Kanban Guide (Vacanti and Coleman, May 2025 edition, still the current one on 2026-12-22): https://kanbanguides.org/english/
 - Scrum Guide 2020: https://scrumguides.org/scrum-guide.html
 - Atlassian Agile Coach, burndown, burnup, CFD, control chart: https://www.atlassian.com/agile/tutorials/burndown-charts , https://support.atlassian.com/jira-software-cloud/docs/view-and-understand-the-cumulative-flow-diagram/ , https://support.atlassian.com/jira-software-cloud/docs/view-and-understand-the-control-chart/
 - Donald Reinertsen, *The Principles of Product Development Flow* (2009)
 - PMI, PMBOK Guide and the Earned Value standard: https://www.pmi.org/standards/pmbok
 - Basecamp, *Shape Up*, chapter "Show Progress" (hill charts): https://basecamp.com/shapeup/3.4-chapter-13
-- Troy Magennis, Focused Objective forecasting spreadsheets: https://github.com/FocusedObjective/FocusedObjective.Resources
+- Troy Magennis, Focused Objective forecasting spreadsheets: https://github.com/FocusedObjective/FocusedObjective.Resources , and "Forecasting Using Data", Agile 2016, slides 7 to 11 for how many samples are enough: https://www.hanssamios.com/dokuwiki/_media/forecasting_using_data_-_troy_magennis_agile_2016_.pdf (read 2026-12-22)
 
 ## The data model
 
@@ -21,7 +23,7 @@ Every flow chart below comes from one log. Each item needs:
 - one date per workflow state it entered: e.g. `started`, `review`, `done`
 - `dropped` date if abandoned (counts as leaving the system, not as throughput)
 
-Keep dates as ISO `YYYY-MM-DD`. Use calendar days. Count both ends: cycle time = `done - started + 1` days (Vacanti's convention, so same-day work is 1 day).
+Keep dates as ISO `YYYY-MM-DD`. Use calendar days. Count both ends: cycle time = `done - started + 1` days (Vacanti's convention, so same-day work is 1 day). Steerwright's own tiles show the time that passed instead, because agents finish items within hours: started at 9 and done at 15 o'clock reads 0.2 days, not 1. Do not compare the two.
 
 For schedule charts (Gantt, PERT, EVM) you also need planned start, duration and dependencies per task, and a budget per task.
 
@@ -60,9 +62,9 @@ For schedule charts (Gantt, PERT, EVM) you also need planned start, duration and
 - **Compute (per day d):**
   - `scope[d] = count(items where created <= d and not (dropped and dropped <= d))`
   - `done[d] = count(items where done and done <= d)`
-  - Optional projection: fit average daily throughput over the last N weeks and extend `done` until it meets `scope`. Better: draw Monte Carlo 50/85 percent lines.
+  - For a projection draw the Monte Carlo 50 and 85 percent lines; a straight line through the average looks like a promise.
 - **Read it:** the gap is remaining work. Lines converging = heading to finish. A rising scope line that keeps pace with done = never finishing.
-- **Misreadings:** a straight-line projection looks like a promise. Points-based burn-ups shift when you re-estimate.
+- **Misreadings:** points-based burn-ups shift when you re-estimate.
 - **Solo maker:** yes. Best single chart for "is this project finishing or growing?"
 
 ## Cumulative flow diagram (CFD)
@@ -75,7 +77,7 @@ For schedule charts (Gantt, PERT, EVM) you also need planned start, duration and
   - Approximate average WIP = band height of in-progress states; approximate average cycle time = horizontal distance between the "started" line and the "done" line at the same height (Little's Law: avg cycle time = avg WIP / avg throughput, valid only when the system is roughly stable).
 - **Read it:** bands of steady width = stable flow. A widening band = a queue growing in that state (bottleneck or blocked). A flat top line = no new work; a flat done line = nothing finishing.
 - **Misreadings:** lines in a CFD never go down. If they do, the data is wrong (items moved backwards). Reading cycle time off the chart is an average, not a forecast for one item. Little's Law fails when WIP is growing.
-- **Solo maker:** monthly, on a project with 30+ items. Shows where work piles up (often "review" or "waiting on Mark").
+- **Solo maker:** monthly, on a project with 30+ items. Shows where work piles up (often "review" or "waiting on you").
 
 ## Cycle time scatterplot (control chart)
 
@@ -102,16 +104,20 @@ For schedule charts (Gantt, PERT, EVM) you also need planned start, duration and
 
 - **Shows:** items finished per week (or day). The run chart plots it over time; the histogram shows how often each count occurs.
 - **Data:** `done` dates.
-- **Compute:** bucket `done` dates by ISO week (`date.isocalendar()[:2]`). Include weeks with zero. Use the range from the first to the last week of the sample window, not only weeks that had finishes.
+- **Compute:** bucket `done` dates by ISO week (`date.isocalendar()[:2]`), empty weeks included.
 - **Read it:** variation is normal. Trends (several weeks up or down) matter more than one bad week. The histogram is the input to Monte Carlo.
-- **Misreadings:** dropping zero weeks inflates the forecast. Comparing points across people or projects. Counting "dropped" as throughput.
+- **Misreadings:** comparing points across people or projects. Counting "dropped" as throughput. Reading the running week as a drop.
 - **Solo maker:** yes, weekly, in the review.
 
 ## Monte Carlo forecasts
 
-Two questions. Both resample past throughput. Source: Vacanti, *When Will It Be Done?*; Magennis's throughput forecaster.
+Two questions. Both resample past throughput.
 
-**Inputs:** a sample of daily (or weekly) throughput counts from a recent stable window, zeros included. 6 to 12 weeks is typical; at least 10 data points. Remaining items `R` or a target date.
+**Inputs:** throughput counts per week (or day) from a recent stable window, and the remaining items `R` or a target date. Which periods count decides the answer:
+
+- Periods inside the project in which nothing got done count, as zeros. Leaving them out makes the forecast too early.
+- Periods before the first item do not count, and neither does the week that is still running. Counting them makes the forecast far too late: a two-week-old project that finishes 10 items a week and has 20 left needs 2 weeks. With ten empty weeks from before its start in the sample, the code below answers 10 weeks at 50 % and 20 at 85 %.
+- How many are enough: the chance that the next period falls inside the range seen so far is `(n - 1) / (n + 1)`. That is 50 % with 3 periods, 67 % with 5, 78 % with 8 and 83 % with 11 (Magennis). More than about a dozen adds little and brings in old conditions.
 
 **"When will it be done?" (how long for R items):**
 
@@ -130,7 +136,7 @@ def when(samples, remaining, trials=10000):
     return {p: results[math.ceil(p/100*trials)-1] for p in (50, 85, 95)}
 ```
 
-Read: "50 percent chance within X periods, 85 percent within Y, 95 within Z." Add periods to today for dates. Higher percentile = later date = more confidence.
+Read: "50 percent chance within X periods, 85 percent within Y, 95 within Z." Add the periods to today for dates.
 
 **"How many by a date?" (N periods until the date):**
 
@@ -142,10 +148,10 @@ def how_many(samples, periods, trials=10000):
     return {p: results[math.floor((100-p)/100*trials)] for p in (50, 85, 95)}
 ```
 
-Note the direction: for "how many", 85 percent confidence is the 15th percentile of outcomes (a smaller number). For "when", 85 percent is the 85th percentile (a later date).
+Mind the direction: more confidence means a later date for "when", and a smaller number for "how many" (85 percent confidence is the 15th percentile of the outcomes).
 
 - **Misreadings:** the forecast assumes the future looks like the sample. New scope is not included unless you add it (multiply `R` by a split/growth factor from history). It forecasts count, not size; split big items first or forecast them separately. Re-run weekly; never freeze a forecast.
-- **Solo maker:** yes. Use daily samples for short projects, weekly for long ones. Agent sessions make throughput lumpy; weekly sampling smooths it.
+- **Solo maker:** yes. Weekly counts smooth the lumps that agent sessions make; a young project has only days to go by. `sw.py forecast` does this by itself: full 7-day periods ending yesterday, up to 12 of them, starting with the project's first item; single days while there are fewer than 8 such weeks; no forecast before 8 full days. It prints the sample it used.
 
 ## Earned value chart (PV, EV, AC)
 

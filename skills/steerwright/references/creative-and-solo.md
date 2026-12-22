@@ -1,6 +1,8 @@
 # Creative productions and solo practice (checked 2026-11-09)
 
-How film, games, music, art and books get made to done, and how one person keeps a portfolio of projects moving, kills the dead ones, and tables the rest. Most of this is stable practice; few items are volatile. Sources are books and long-standing industry practice; URLs given where a primary source is online.
+How film, games, music, art and books get made to done, and how one person keeps a portfolio of projects moving, kills the dead ones, and tables the rest. This is stable practice from books and long-standing industry use; URLs are given where a primary source is online.
+
+On this page: film, games, albums, art series, books; Personal Kanban, GTD, flow, finish or kill, side-project portfolios, WIP limits, stall patterns, tabling; kill and table criteria; the suggested WIP limit.
 
 ## (a) How creative productions are managed
 
@@ -104,7 +106,7 @@ Default revisit: 30 days for things waiting on a tool or person; 90 days for thi
 
 ## Suggested default WIP limit for a solo maker with AI agents
 
-**Three active projects, of which at most one is the "main" project, plus a review queue limit of about five items awaiting the maker.**
+**Three active projects, of which at most one is the "main" project, plus a review queue limit of about five items awaiting the maker.** Set it with `sw.py wip 3`; the script starts at 8, which only catches real sprawl. `sw.py inbox` counts the review queue.
 
 Reasoning:
 - With agents, doing is cheap, so the limit is not on agent work but on the maker's attention: deciding, answering questions, reviewing output.

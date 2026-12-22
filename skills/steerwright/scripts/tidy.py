@@ -3,10 +3,11 @@
 `sw.py tidy` lists; `--apply` removes only items whose fresh verdict is safe, rechecked just before each step.
 Verdicts:
   safe  removable with no loss (merged and clean, an empty folder, a stale record), undo note kept
-  ask   might be leftover, but only Mark can say (unmerged files, a server this tool did not start)
+  ask   might be leftover, but only the user can say (unmerged files, a server this tool did not start)
   keep  in use or holding work (uncommitted changes, unmerged commits, young, a known keeper)
 Servers are found by PID through quirkwright's `qw.py pid`, never by image name, and apply never stops one.
 Apply never touches a remote, never uses --force on a worktree, and logs every step with its undo note.
+Where to look comes from `tidy_roots` in config.json or --root: the folders that hold the clones.
 """
 import json
 import os
@@ -19,15 +20,14 @@ from pathlib import Path
 
 import sw
 
-DEFAULT_ROOTS = [r"D:\m4bwa\Claude\Projects\Ai"]
-DEFAULT_KEEP_PORTS = [8001, 8188, 8199, 11434, 47631]
+DEFAULT_KEEP_PORTS = [sw.DEFAULT_PORT, 47631]  # steerwright's and askwright's own
 WT_RX = re.compile(r"(^|[-_])wt($|[-_])", re.I)
 JUNK_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 
 
-def config():
-    c = sw.read_json(sw.home() / "config.json", {}) or {}
-    return {"roots": c.get("tidy_roots") or DEFAULT_ROOTS, "days": c.get("tidy_days", 3),
+def config(roots=None):
+    c = sw.config()
+    return {"roots": roots or c.get("tidy_roots") or [], "days": c.get("tidy_days", 3),
             "scratch_days": c.get("tidy_scratch_days", 7), "keep_ports": c.get("tidy_keep_ports") or DEFAULT_KEEP_PORTS}
 
 
@@ -35,7 +35,7 @@ def git(cwd, *args, timeout=30):
     """(exit code, stdout) of a read-only git command."""
     try:
         r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=timeout)
+                           errors="replace", timeout=timeout, **sw.NO_WINDOW)
         return r.returncode, r.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return 1, ""
@@ -46,6 +46,38 @@ def age(path):
         return round((time.time() - os.path.getmtime(path)) / 86400, 1)
     except OSError:
         return None
+
+
+def worktree_age(p):
+    """Days since anybody worked in a worktree: its folder, or git's record of its last commit or checkout (a commit
+    deep in the tree leaves the folder's date alone)."""
+    code, d = git(p, "rev-parse", "--absolute-git-dir")
+    ages = [age(p)] + ([age(Path(d, f)) for f in ("HEAD", "logs/HEAD")] if code == 0 and d else [])
+    return min((a for a in ages if a is not None), default=None)
+
+
+def idle_bytes(d, days):
+    """The size of a folder in which nothing changed for `days` days, else None. It stops at the first younger file
+    and does not follow links."""
+    limit = time.time() - days * 86400
+    stack, size = [str(d)], 0
+    while stack:
+        cur = stack.pop()
+        try:
+            if os.lstat(cur).st_mtime > limit:
+                return None
+            with os.scandir(cur) as rows:
+                for e in rows:
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+                        continue
+                    st = e.stat(follow_symlinks=False)
+                    if st.st_mtime > limit:
+                        return None
+                    size += st.st_size
+        except OSError:
+            return None  # unreadable: somebody may hold it, so it is not a leftover
+    return size
 
 
 def item(kind, title, verdict, why, path=None, undo=None, **extra):
@@ -91,14 +123,25 @@ def upstream_gone(cwd, branch):
     return "[gone]" in out
 
 
-def pr_merged(cwd, branch):
-    """True when GitHub has a merged PR from this branch (squash merges are not ancestors). None when unknown."""
+def merged_heads(cwd, branch):
+    """The last commit of every merged GitHub PR from this branch name. None when unknown."""
     try:
-        r = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "merged", "--json", "number"], cwd=str(cwd),
-                           capture_output=True, text=True, timeout=30)
-        return bool(json.loads(r.stdout or "[]")) if r.returncode == 0 else None
+        r = subprocess.run(["gh", "pr", "list", "--head", branch, "--state", "merged", "--json", "headRefOid"], cwd=str(cwd),
+                           capture_output=True, text=True, timeout=30, **sw.NO_WINDOW)
+        return [x.get("headRefOid") or "" for x in json.loads(r.stdout or "[]")] if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
+
+
+def pr_merged(cwd, branch):
+    """True when a merged PR (squash merges are not ancestors) holds everything on this branch; False when there is none
+    or the branch has commits the PR never had: a name used again, or work that went on after the merge. None when unknown."""
+    heads = merged_heads(cwd, branch)
+    if heads is None:
+        return None
+    tip = "refs/heads/" + branch
+    sha = git(cwd, "rev-parse", tip)[1]
+    return any(h and (h == sha or git(cwd, "merge-base", "--is-ancestor", tip, h)[0] == 0) for h in heads)
 
 
 def scan_worktrees(cfg):
@@ -115,7 +158,7 @@ def scan_worktrees(cfg):
             title = "%s worktree %s (%s)" % (repo.name, p.name, branch or "detached")
             undo = "git -C %s worktree add %s %s" % (repo, p, sha) if not branch else \
                 "git -C %s branch %s %s; git -C %s worktree add %s %s" % (repo, branch, sha, repo, p, branch)
-            a = age(p)
+            a = worktree_age(p) if p.exists() else None
             base = dict(path=p, undo=undo, sha=sha, branch=branch, repo=str(repo), age_days=a)
             if "prunable" in w or not p.exists():
                 out.append(item("worktree", title, "safe", "folder is gone; git still lists it (git worktree prune)", **base))
@@ -184,7 +227,7 @@ def scan_branches(cfg):
         if merged_pr:
             out.append(item("branch", title, "safe", "its PR was merged and the remote branch is gone (git branch -D)", force=True, **base))
         else:
-            out.append(item("branch", title, "ask", "remote branch gone, commits not on %s, no merged PR found" % ref, **base))
+            out.append(item("branch", title, "ask", "remote branch gone, commits not on %s and not in a merged PR" % ref, **base))
     return out
 
 
@@ -240,6 +283,8 @@ def pid_alive(pid):
 
 
 def scan_servers(cfg, netstat=None, procs=None):
+    if netstat is None and os.name != "nt":
+        raise RuntimeError("only scanned on Windows (reads netstat -ano)")
     if netstat is None:
         netstat = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=60).stdout
     if procs is None:
@@ -257,7 +302,7 @@ def scan_servers(cfg, netstat=None, procs=None):
         if port in keep or pid == ask_srv.get("pid"):
             out.append(item("server", title, "keep", "known keeper (%s)" % p.get("name"), **base))
         else:
-            out.append(item("server", title, "ask", "%s pid %d since %s; stopping it needs Mark's yes" % (p.get("name"), pid, p.get("start")), **base))
+            out.append(item("server", title, "ask", "%s pid %d since %s; stopping it needs your yes" % (p.get("name"), pid, p.get("start")), **base))
     rec = sw.read_json(sw.home() / "server.json", None)
     if rec and rec.get("pid") and not pid_alive(int(rec["pid"])):
         out.append(item("record", "steerwright server.json", "safe", "pid %s is not running; the record is stale" % rec["pid"],
@@ -265,30 +310,40 @@ def scan_servers(cfg, netstat=None, procs=None):
     return out
 
 
+def scratch_bases():
+    """Where Claude Code keeps session scratch: a claude (or claude-<uid>) folder in the temp folder."""
+    names = ["claude"] + (["claude-%d" % os.getuid()] if hasattr(os, "getuid") else [])
+    roots = [os.environ.get(k) for k in ("CLAUDE_CODE_TMPDIR", "TEMP", "TMPDIR")]
+    roots = [r for r in roots if r] or ["/tmp"]
+    return sorted({Path(r, n).resolve() for r in roots for n in names if Path(r, n).is_dir()})
+
+
 def scan_scratch(cfg):
-    base = Path(os.environ.get("TEMP") or os.environ.get("TMPDIR") or "/tmp") / "claude"
     out = []
-    try:
-        slugs = sorted(base.iterdir())
-    except OSError:
-        return out
-    for slug in slugs:
-        if not slug.is_dir():
-            continue
-        stale = [d for d in slug.iterdir() if d.is_dir() and (age(d) or 0) >= cfg["scratch_days"]]
+    for base in scratch_bases():  # <base>/<project or "s">/<session>/...: one row, there can be thousands of sessions
+        sizes = {str(d): idle_bytes(d, cfg["scratch_days"]) for s in base.iterdir() if s.is_dir() for d in s.iterdir() if d.is_dir()}
+        stale = sorted(d for d, n in sizes.items() if n is not None)
         if stale:
-            out.append(item("scratch", "%s: %d session folders" % (slug.name, len(stale)), "safe",
-                            "session scratch untouched for %d+ days" % cfg["scratch_days"], path=slug,
-                            folders=sorted(str(d) for d in stale), age_days=max(age(d) or 0 for d in stale)))
+            mb = sum(sizes[d] for d in stale) / 1e6
+            out.append(item("scratch", "%d session folders, %s" % (len(stale), "%.1f GB" % (mb / 1000) if mb >= 1000 else "%.1f MB" % mb),
+                            "safe", "nothing in them changed for %d+ days (%s)" % (cfg["scratch_days"], base), path=base,
+                            folders=stale, age_days=max(age(d) or 0 for d in stale)))
     return out
+
+
+def removes(items):
+    """What --apply would take away: one scratch row can stand for thousands of folders."""
+    return sum(len(i.get("folders") or [1]) for i in items if i["verdict"] == "safe")
 
 
 SCANNERS = {"worktrees": scan_worktrees, "branches": scan_branches, "servers": scan_servers, "scratch": scan_scratch}
 
 
-def scan(only=None):
-    cfg = config()
+def scan(only=None, roots=None):
+    cfg = config(roots)
     items, notes = [], []
+    if not cfg["roots"] and (not only or {"worktrees", "branches"} & set(only)):
+        notes.append("no folder to look in for worktrees and branches: pass --root DIR or set tidy_roots in config.json")
     for name, fn in SCANNERS.items():
         if only and name not in only:
             continue
@@ -297,9 +352,9 @@ def scan(only=None):
         except Exception as e:  # each scanner fails soft
             notes.append("%s: %s" % (name, str(e)[:200]))
     counts = {v: sum(1 for i in items if i["verdict"] == v) for v in ("safe", "ask", "keep")}
-    out = {"generated": sw.now_iso(), "dry_run": True, "counts": counts, "items": items, "notes": notes}
-    if not only:  # the weekly review reads this instead of a minute-long scan
-        sw.write_json(sw.home() / "tidy-summary.json", {"generated": out["generated"], "counts": counts})
+    out = {"generated": sw.now_iso(), "dry_run": True, "counts": counts, "removes": removes(items), "items": items, "notes": notes}
+    if not only and not roots:  # the weekly review reads this instead of a minute-long scan
+        sw.write_json(sw.home() / "tidy-summary.json", {"generated": out["generated"], "counts": counts, "removes": out["removes"]})
     return out
 
 
@@ -307,6 +362,17 @@ def scan(only=None):
 
 def only_junk(d):
     return not any(f.is_file() and not JUNK_DIRS & set(f.relative_to(d).parts) for f in d.rglob("*"))
+
+
+def delete_branch(i):
+    """Delete a branch whose commits the scan found elsewhere, unless it moved since. Gone already counts as done."""
+    code, sha = git(i["repo"], "rev-parse", "--verify", "--quiet", "refs/heads/" + i["branch"])
+    if code != 0:
+        return True, "branch already gone"
+    if not sha.startswith(i["sha"]):
+        return False, "new commits since the scan"
+    code, _ = git(i["repo"], "branch", "-D" if i.get("force") else "-d", i["branch"])
+    return (True, "branch deleted") if code == 0 else (False, "git branch refused")
 
 
 def apply_one(i, cfg):
@@ -324,13 +390,14 @@ def apply_one(i, cfg):
         else:
             git(repo, "worktree", "prune")
         if i.get("branch"):
-            code, _ = git(repo, "branch", "-D" if i.get("force") else "-d", i["branch"])
-            return True, "worktree removed" + ("; branch deleted" if code == 0 else "; branch kept (git refused)")
+            ok, what = delete_branch(i)
+            return True, "worktree removed; " + (what if ok else "branch kept (%s)" % what)
         return True, "worktree removed"
     if k == "branch":
-        code, _ = git(i["repo"], "branch", "-D" if i.get("force") else "-d", i["branch"])
-        return (True, "branch deleted") if code == 0 else (False, "git branch refused")
+        return delete_branch(i)
     if k == "folder":
+        if not p.exists():
+            return True, "already gone"
         if (p / ".git").exists() or not only_junk(p):
             return False, "files appeared since the scan; left alone"
         shutil.rmtree(p)
@@ -345,17 +412,38 @@ def apply_one(i, cfg):
         gone = 0
         for f in i.get("folders") or []:
             f = Path(f)
-            if f.parent == p and (age(f) or 0) >= cfg["scratch_days"]:
+            if f.parent.parent == p and idle_bytes(f, cfg["scratch_days"]) is not None:
                 shutil.rmtree(f, ignore_errors=True)
                 gone += not f.exists()
         return True, "%d session folders removed" % gone
     return False, "no apply step for %s" % k
 
 
-def apply(only=None):
+def apply(only=None, roots=None):
+    """One apply at a time: a second one would act on a scan the first is making stale."""
+    lock = sw.home() / "tidy.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(3):
+        try:
+            with open(lock, "x", encoding="utf-8") as f:
+                f.write(str(os.getpid()))
+            break
+        except FileExistsError:
+            pid = str(sw.read_json(lock, "")).strip()
+            if pid.isdigit() and not pid_alive(int(pid)):
+                lock.unlink(missing_ok=True)  # left by an apply that was killed
+    else:
+        raise SystemExit("another tidy --apply is running (%s)" % lock)
+    try:
+        return apply_all(only, roots)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def apply_all(only, roots):
     """Fresh scan, then each safe item in turn. Every step goes to tidy-log.jsonl with its undo note."""
-    cfg = config()
-    out = scan(only=only)
+    cfg = config(roots)
+    out = scan(only=only, roots=roots)
     log = sw.home() / "tidy-log.jsonl"
     done = []
     for i in out["items"]:
@@ -374,15 +462,16 @@ def apply(only=None):
 
 
 def apply_allowed():
-    return bool((sw.read_json(sw.home() / "config.json", {}) or {}).get("tidy_apply_ok"))
+    return bool(sw.config().get("tidy_apply_ok"))
 
 
 def cmd_tidy(a):
+    roots = getattr(a, "root", None)
     if a.apply:
         if not apply_allowed():
-            raise SystemExit("tidy --apply is off until Mark has seen the dry run and said yes. "
+            raise SystemExit("tidy --apply is off until the user has seen the dry run and said yes. "
                              "Then set tidy_apply_ok to true in %s." % (sw.home() / "config.json"))
-        res = apply(only=a.only)
+        res = apply(only=a.only, roots=roots)
         if a.json:
             print(json.dumps(res, indent=1, ensure_ascii=False))
             return
@@ -394,12 +483,12 @@ def cmd_tidy(a):
         for n in res["notes"]:
             print("note: " + n)
         return
-    out = scan(only=a.only)
+    out = scan(only=a.only, roots=roots)
     if a.json:
         print(json.dumps(out, indent=1, ensure_ascii=False))
         return
     c = out["counts"]
-    print("dry run: %d safe, %d ask Mark, %d keep" % (c["safe"], c["ask"], c["keep"]))
+    print("dry run: %d safe (--apply would remove %d), %d need your word, %d keep" % (c["safe"], out["removes"], c["ask"], c["keep"]))
     order = {"safe": 0, "ask": 1, "keep": 2}
     for i in sorted(out["items"], key=lambda i: (order[i["verdict"]], i["kind"], i["title"])):
         if i["verdict"] == "keep" and not a.all:

@@ -2,7 +2,7 @@
 
 Purpose: plain one- or two-line definitions of project management terms, so the skill and the maker use words the same way.
 
-Checked 2026-11-09. Main sources: Scrum Guide 2020 (https://scrumguides.org/scrum-guide.html), Kanban Guide (https://kanbanguides.org/english/), Shape Up (https://basecamp.com/shapeup), PMI PMBOK Guide (https://www.pmi.org/pmbok-guide-standards/foundational/pmbok), PRINCE2 (https://www.axelos.com/certifications/propath/prince2-project-management), Reinertsen *The Principles of Product Development Flow* (2009) for cost of delay and WSJF (https://framework.scaledagile.com/wsjf/).
+Checked 2026-11-09, links again on 2026-12-22. The terms are in alphabetical order. Main sources: Scrum Guide 2020 (https://scrumguides.org/scrum-guide.html), Kanban Guide (https://kanbanguides.org/english/), Shape Up (https://basecamp.com/shapeup), PMI PMBOK Guide (https://www.pmi.org/pmbok-guide-standards/foundational/pmbok), PRINCE2 (https://www.axelos.com/certifications/propath/prince2-project-management), Reinertsen *The Principles of Product Development Flow* (2009) for cost of delay and WSJF (https://framework.scaledagile.com/wsjf/).
 
 - **Acceptance criteria**: The conditions a piece of work must meet to count as accepted. Written per item, unlike the definition of done.
 - **Actual cost (AC)**: What has really been spent (money or hours) on the work done so far.
