@@ -4,6 +4,10 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
+### C-20261222-9 · 2026-12-22 · eval checks name the call they mean
+- because: 6 checks used the key `match`, which no runner reads, so any call of the tool passed; 3 said `absent`, so a prompt that must leave the skill alone was asked to call it. No version change.
+- files: evals/evals.json
+
 ### C-20261222-8 · 2026-12-22 · 0.13.2: the help explains every command
 - because: an agent that starts with `sw.py --help` saw 26 names and had to guess, or read the whole skill.
 - files: skills/steerwright/scripts/sw.py, tests/test_help.py (new), version fields
