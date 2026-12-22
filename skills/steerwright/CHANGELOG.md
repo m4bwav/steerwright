@@ -4,6 +4,11 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
+### C-20261222-7 · 2026-12-22 · 0.13.1: a git call that runs out of time leaves no lock behind
+because: `git status` takes `.git/index.lock` to save a refreshed index. When a time limit kills it on a busy drive, the empty lock stays and every later commit in that repository fails (three times in one night in one repository).
+files: scripts/sw.py (GIT_OPTIONAL_LOCKS), tests/test_tidy.py.
+Every git that `sw.py`, `inbox.py` and `tidy.py` start runs with `GIT_OPTIONAL_LOCKS=0`, as git's documentation advises for background use.
+
 ### C-20261222-1 · 2026-12-22 · 0.13.0: forecasts use only the project's own full weeks
 because: R-20261222-1; a two-week-old project finishing 10 items a week with 20 left was forecast at 10 weeks instead of 2, because the weeks before it began and the week still running counted as weeks with nothing done.
 files: scripts/sw.py (forecast, monte_carlo, review, project page), references/charts.md, tests/test_known_answers.py.

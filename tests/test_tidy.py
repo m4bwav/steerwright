@@ -29,6 +29,15 @@ def old(path, days=10):
             os.utime(f, (t, t))
 
 
+class Locks(unittest.TestCase):
+    def test_git_calls_take_no_optional_lock(self):
+        """A `git status` killed by a time limit leaves an empty index.lock, which blocks every later commit."""
+        env = {k: v for k, v in os.environ.items() if k != "GIT_OPTIONAL_LOCKS"}
+        code = "import os, sys; sys.path.insert(0, sys.argv[1]); import tidy; print(os.environ['GIT_OPTIONAL_LOCKS'])"
+        r = subprocess.run([sys.executable, "-c", code, os.path.dirname(tidy.__file__)], capture_output=True, text=True, env=env)
+        self.assertEqual(r.stdout.strip(), "0", r.stderr)
+
+
 class Tidy(unittest.TestCase):
     def setUp(self):
         self.env = Env()
