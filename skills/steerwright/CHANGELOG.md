@@ -4,7 +4,7 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
-### C-20261222-6 · 2026-12-22 · 0.13.1: a git call that runs out of time leaves no lock behind
+### C-20261222-7 · 2026-12-22 · 0.13.1: a git call that runs out of time leaves no lock behind
 because: `git status` takes `.git/index.lock` to save a refreshed index. When a time limit kills it on a busy drive, the empty lock stays and every later commit in that repository fails (three times in one night in one repository).
 files: scripts/sw.py (GIT_OPTIONAL_LOCKS), tests/test_tidy.py.
 Every git that `sw.py`, `inbox.py` and `tidy.py` start runs with `GIT_OPTIONAL_LOCKS=0`, as git's documentation advises for background use.

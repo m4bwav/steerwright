@@ -1,6 +1,6 @@
 # steerwright HANDOFF
 
-Status: 0.13.0 (2026-12-22). No build work is open. Left: the wiki, the paid eval run and the next weekly review.
+Status: 0.13.1 (2026-12-22). No build work is open. Left: the wiki, the paid eval run and the next weekly review.
 
 ## Where things are
 
