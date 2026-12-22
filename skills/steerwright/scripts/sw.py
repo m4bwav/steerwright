@@ -49,7 +49,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.13.0"
+VERSION = "0.13.1"
 STATUSES = ("active", "parked", "tabled", "abandoned", "done")
 KINDS = ("software", "game", "film", "art", "music", "writing", "engineering", "other")
 DEFAULT_PORT = 47630
@@ -339,6 +339,9 @@ def guess_kind(text):
 # ---------- per-project gather ----------
 
 NO_WINDOW = {"creationflags": 0x08000000} if os.name == "nt" else {}  # CREATE_NO_WINDOW: a detached server spawning git would otherwise open a console per call
+# `git status` takes .git/index.lock only to save a refreshed index. A time limit that kills it leaves the lock behind, and
+# tidy runs it over thousands of folders; so no git started from here takes a lock it does not need.
+os.environ.setdefault("GIT_OPTIONAL_LOCKS", "0")
 
 
 def git_dates(path, weeks=26):
