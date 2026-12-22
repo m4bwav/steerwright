@@ -4,6 +4,11 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
+### C-20261222-8 · 2026-12-22 · 0.13.2: the help explains every command
+- because: an agent that starts with `sw.py --help` saw 26 names and had to guess, or read the whole skill.
+- files: skills/steerwright/scripts/sw.py, tests/test_help.py (new), version fields
+- `sw.py --help` says what each of its 26 commands does. It printed only their names. The list in the script is printed now, and the five commands it lacked (`rename`, `apply-review`, `milestone`, `risk`, `shortcut`) are in it.
+
 ### C-20261222-7 · 2026-12-22 · 0.13.1: a git call that runs out of time leaves no lock behind
 because: `git status` takes `.git/index.lock` to save a refreshed index. When a time limit kills it on a busy drive, the empty lock stays and every later commit in that repository fails (three times in one night in one repository).
 files: scripts/sw.py (GIT_OPTIONAL_LOCKS), tests/test_tidy.py.
