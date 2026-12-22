@@ -6,18 +6,23 @@ grindwright state: this script never writes their files.
 
   sw.py discover [--root DIR ...] [--apply]   propose registry entries from sibling state (askwright projects,
                                               chain ledgers, grind states, ai-docs/HANDOFF.md); --apply adds them
-  sw.py add NAME --path DIR [--kind K] [--goal G] [--done-when D] [--target YYYY-MM-DD]
-  sw.py set NAME [--goal G] [--done-when D] [--target YYYY-MM-DD|none] [--kind K] [--path DIR]   change them later
+  sw.py add NAME --path DIR [--kind K] [--goal G] [--done-when D] [--target YYYY-MM-DD]   register a project
+  sw.py set NAME [--goal G] [--done-when D] [--target YYYY-MM-DD|none] [--kind K] [--path DIR]   change what `add` recorded
   sw.py status [NAME] [--json] [--all]        portfolio or one project: health, activity, open asks, flow
   sw.py item NAME add TITLE | done ID | drop ID   steerwright's own remaining-items list (for projects with no grind ledger)
   sw.py forecast NAME [--trials 10000]        Monte Carlo finish range from past throughput (50/85/95 %)
   sw.py review NAME [--weeks N] [--no-serve]  weekly review: progress, stalls, next actions, keep/table/abandon check
                                               written as an askwright set under ~/.steerwright/reviews and served
-  sw.py table NAME [--revisit YYYY-MM-DD] [--wake TEXT]   (no --revisit: tabled indefinitely)
+  sw.py apply-review [NAME]                   carry out answered weekly reviews: keep, table, abandon or done
+  sw.py milestone NAME add|done|drop TITLE [--date YYYY-MM-DD]   milestones of a project
+  sw.py risk NAME add|close TEXT [--likelihood L] [--impact I] [--plan P]   risks of a project
+  sw.py table NAME [--revisit YYYY-MM-DD] [--wake TEXT]   put a project aside (no --revisit: indefinitely)
   sw.py park NAME --lot LOT [--note TEXT]   parking lot: finished-enough work you may pick up again
   sw.py traffic [PATH|--off]   show a repo-traffic dashboard.html at /traffic
-  sw.py abandon NAME --why TEXT [--keep TEXT]  closes it with a short post-mortem
-  sw.py done NAME [--note TEXT] | sw.py activate NAME
+  sw.py abandon NAME --why TEXT [--keep TEXT]  close a project with a short post-mortem
+  sw.py done NAME [--note TEXT]               close a finished project
+  sw.py activate NAME                         take a tabled, parked or closed project up again
+  sw.py rename NAME NEW                       new name and key; the old name still finds its askwright sets
   sw.py wip [N]                               show or set the WIP limit on active projects (default 8)
   sw.py stall [WEEKS]                         show or set the stall rule for reviews (default 8 weeks)
   sw.py merge NAME... --into NAME             fold projects into one (a group counts once against the WIP limit)
@@ -25,8 +30,9 @@ grindwright state: this script never writes their files.
   sw.py inbox [--json] [--fresh] [--source S] [--metrics]  everything waiting on you across tools (read-only, cached 15 min)
   sw.py tidy [--json] [--all] [--only K]      dry run: leftover worktrees, branches, servers, scratch, each safe/ask/keep with why
   sw.py tidy --apply [--only K]              remove the safe ones (after the user's yes: tidy_apply_ok in config.json)
-  sw.py up | down                            start steerwright + askwright dashboard, build chain/grind indexes, open;
-                                              down stops only the PIDs up started
+  sw.py up                                   start steerwright + askwright dashboard, build chain/grind indexes, open
+  sw.py down                                 stop only the servers that up started
+  sw.py shortcut                             put a file on the desktop that runs `sw.py up`
 """
 import argparse
 import html
@@ -49,7 +55,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.13.1"
+VERSION = "0.13.2"
 STATUSES = ("active", "parked", "tabled", "abandoned", "done")
 KINDS = ("software", "game", "film", "art", "music", "writing", "engineering", "other")
 DEFAULT_PORT = 47630
@@ -1926,7 +1932,7 @@ def cmd_wip(a):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="steerwright: drive projects to done, tabled or abandoned")
+    ap = argparse.ArgumentParser(prog="sw.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("discover"); s.add_argument("--root", action="append", help="a folder that holds projects (default: discover_roots in config.json, else the current folder)"); s.add_argument("--apply", action="store_true"); s.add_argument("--since", type=int, default=30); s.add_argument("--no-group", action="store_true"); s.set_defaults(fn=cmd_discover)
