@@ -1,8 +1,10 @@
 # Project management history
 
-Purpose: a dated timeline of how project management grew, so the skill can explain where each tool came from and what a solo maker should keep from it.
+Purpose: a dated timeline of how project management grew, so the skill can explain where each tool came from and what a solo maker should keep from it. For advice, go straight to the table at the end.
 
-Sources checked 2026-11-09. "(opened)" or "via search" = confirmed that day; "(unverified)" = not confirmed; unmarked = stable reference page that returned HTTP 200, facts not re-read. Each entry names its main source. Dates are the commonly cited ones; where sources differ, the entry says so.
+On this page: Gantt, Taylor and Fayol, CPM and PERT, Apollo, Royce, PMBOK, PRINCE2, Lean, Scrum, XP, Critical Chain, Agile Manifesto, Kanban, scaling frameworks, OKRs, #NoEstimates, flow metrics, Shape Up, portfolio management, what to take from each.
+
+Current editions (PMBOK, PRINCE2, Scrum, SAFe, Kanban Guide) were checked on 2026-12-22, and every link answered or refused on that day. "read" = page opened that day; "search" = seen in search results only; the older entries are stable history whose facts were not read again. Dates are the commonly cited ones; where sources differ, the entry says so.
 
 ## 1910s: Gantt chart
 
@@ -37,12 +39,13 @@ Source: https://www.praxisframework.org/files/royce1970.pdf (copy of the origina
 ## 1969 onward: PMI and the PMBOK Guide
 
 The Project Management Institute was founded in 1969 in Pennsylvania. Its PMBOK Guide editions: 1st 1996 (after a 1987 white paper), 2nd 2000, 3rd 2004, 4th 2008, 5th 2013, 6th 2017 (added an agile practice guide), 7th 2021.
-The 7th edition dropped the 49 processes for 12 principles and 8 performance domains. The 8th edition was published in November 2025 (print dated January 2026). It cuts the principles to 6, sets 7 performance domains (governance, scope, schedule, finance, stakeholders, resources, risk), and brings back 40 non-prescriptive processes grouped into 5 focus areas, plus material on AI and PMOs. The 7th edition stays on sale until 8 July 2026. (checked 2026-11-09 via search; pmi.org blocks fetches)
-Source: https://www.pmi.org/about and https://www.pmi.org/pmbok-guide-standards/foundational/pmbok/about
+The 7th edition dropped the 49 processes for 12 principles and 8 performance domains. The 8th edition was published in November 2025 (print dated January 2026). It cuts the principles to 6, sets 7 performance domains (governance, scope, schedule, finance, stakeholders, resources, risk), and brings back 40 non-prescriptive processes grouped into 5 focus areas, plus material on AI and PMOs. The PMP exam has followed the 8th edition since 9 July 2026 (search).
+Quoting from a first printing? PMI's errata for the second printing (read) corrects two upside-down formulas in Table 2-6: scope creep = unplanned / total deliverables, requirements stability = unchanged / total requirements. It also corrects the start-to-finish definition: the successor cannot finish until the predecessor has started. The last digit of the number row on the copyright page names the printing.
+Source: https://www.pmi.org/about and https://www.pmi.org/-/media/pmi/documents/public/pdf/pmbok-standards/pg8-errata---second-printing.pdf
 
 ## 1989 onward: PRINCE2
 
-PRINCE came from the UK government's CCTA in 1989, built on PROMPT II. PRINCE2 followed in 1996, with major revisions in 2009, 2017 (6th edition) and 2023 (PRINCE2 7, training from 4 Sept 2023, owned by PeopleCert/AXELOS; checked 2026-11-09 via search).
+PRINCE came from the UK government's CCTA in 1989, built on PROMPT II. PRINCE2 followed in 1996, with major revisions in 2009, 2017 (6th edition) and 2023 (7th, owned by PeopleCert). Since January 2026 its name is "PRINCE2 Project Management (Version 7)"; there is no newer edition, and exams for the first version of PRINCE2 Agile end on 31 Dec 2026 (search).
 It is built on stages, management by exception, a business case checked at each stage and clear roles. PRINCE2 7 adds a "people" element, renames themes to "practices", and adds digital and data, commercial and sustainability management.
 Source: https://www.axelos.com/certifications/propath/prince2-project-management
 
@@ -50,19 +53,20 @@ Source: https://www.axelos.com/certifications/propath/prince2-project-management
 
 Taiichi Ohno built TPS at Toyota from the 1950s: just-in-time, pull, kanban cards, stopping the line on a defect, removing waste. Womack, Jones and Roos named it "lean" in *The Machine That Changed the World* (1990).
 Mary and Tom Poppendieck carried it into software with *Lean Software Development* (2003): eliminate waste, build quality in, defer commitment, deliver fast, optimise the whole.
-Source: https://global.toyota/en/company/vision-and-philosophy/production-system/ and https://www.poppendieck.com/
+Source: https://global.toyota/en/company/vision-and-philosophy/production-system/ and https://www.leanessays.com/ (Mary Poppendieck's essays; poppendieck.com no longer answers)
 
 ## 1995-2020: Scrum
 
 Ken Schwaber and Jeff Sutherland presented Scrum at OOPSLA in 1995. The first Scrum Guide came out in 2010. The 2020 Scrum Guide is shorter, drops "development team" for one Scrum Team with no sub-teams, adds the Product Goal, and makes commitments explicit: Product Goal, Sprint Goal, Definition of Done.
 Sprints are one month or less. Events: sprint, planning, daily scrum, review, retrospective.
-Source: https://scrumguides.org/scrum-guide.html (checked 2026-11-09, opened)
+The 2020 guide is still the current one (read).
+Source: https://scrumguides.org/scrum-guide.html
 
 ## 1996-1999: Extreme Programming
 
 Kent Beck ran XP on the Chrysler C3 payroll project from 1996 and wrote *Extreme Programming Explained* (1999). Practices: pair programming, test-first, continuous integration, small releases, refactoring, the planning game with user stories.
 Many of its practices outlived the name.
-Source: https://www.extremeprogramming.org/ and https://en.wikipedia.org/wiki/Extreme_programming
+Source: http://www.extremeprogramming.org/ (plain http; the site has no https) and https://en.wikipedia.org/wiki/Extreme_programming
 
 ## 1997: Critical Chain
 
@@ -81,7 +85,7 @@ Source: https://djaa.com/ and https://kanban.university/
 
 ## 2011 onward: scaling frameworks
 
-SAFe (Dean Leffingwell, 2011; now SAFe 6.0, March 2023, checked 2026-11-09 via search) adds teams of teams (Agile Release Trains), PI planning every 8-12 weeks and lean portfolio management. LeSS (Craig Larman and Bas Vodde, around 2013) keeps one product backlog and one product owner for many teams. Nexus (Schwaber, Scrum.org, 2015) links 3-9 Scrum teams with an integration team.
+SAFe (Dean Leffingwell, 2011; version 6.0 in March 2023) adds teams of teams (Agile Release Trains), PI planning every 8-12 weeks and lean portfolio management. On 16 June 2026 Scaled Agile put "AI-Native SAFe" beside it, an operating model for organisations that work with agents; the old framework goes on as "Core SAFe" and is not replaced ([their post of 23 June, read](https://framework.scaledagile.com/blog/ai-native-safe-is-the-operating-model-for-the-ai-native-organization)). LeSS (Craig Larman and Bas Vodde, around 2013) keeps one product backlog and one product owner for many teams. Nexus (Schwaber, Scrum.org, 2015) links 3-9 Scrum teams with an integration team.
 None of these matter for one person. They matter only as warnings about coordination cost.
 Source: https://framework.scaledagile.com/ , https://less.works/ , https://www.scrum.org/resources/online-nexus-guide
 
@@ -98,8 +102,8 @@ Source: https://woodyzuill.com/ and https://oikosofyseries.com/no-estimates-book
 
 ## 2015-2021: flow metrics
 
-Daniel Vacanti's *Actionable Agile Metrics for Predictability* (2015) built on Little's Law: track WIP, cycle time, throughput and work item age, and forecast with Monte Carlo runs over real history. The Kanban Guide (Vacanti and Coleman, 2020; current v2025.5, May 2025) names those four as mandatory.
-Source: https://kanbanguides.org/english/ (checked 2026-11-09, opened) and https://actionableagile.com/
+Daniel Vacanti's *Actionable Agile Metrics for Predictability* (2015) built on Little's Law: track WIP, cycle time, throughput and work item age, and forecast with Monte Carlo runs over real history. The Kanban Guide (Vacanti and Coleman, 2020; current edition May 2025, read) names those four as mandatory.
+Source: https://kanbanguides.org/english/ and https://actionableagile.com/
 
 ## 2019: Shape Up
 

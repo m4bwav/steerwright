@@ -2,12 +2,14 @@
 
 Purpose: choose which planning and review rituals a solo maker working with AI agent sessions should run, and how often.
 
-Sources checked 2026-11-09:
-- Scrum Guide 2020 (events and timeboxes): https://scrumguides.org/scrum-guide.html (checked 2026-11-09, opened)
-- The Kanban Guide (current v2025.5, May 2025; checked 2026-11-09, opened): https://kanbanguides.org/english/
+On this page: standup, sprint planning, sprint review, retrospective, refinement, pre-mortem, post-mortem, weekly review, betting table, quarterly planning, stage gate, kill criteria. The recommended solo cadence is at the end; start there.
+
+Sources (links checked 2026-12-22):
+- Scrum Guide 2020 (events and timeboxes), still current: https://scrumguides.org/scrum-guide.html
+- The Kanban Guide (May 2025 edition), still current: https://kanbanguides.org/english/
 - Atlassian Team Playbook and Agile Coach (standups, retrospectives, backlog refinement, pre-mortem): https://www.atlassian.com/team-playbook/plays , https://www.atlassian.com/agile/scrum/backlog-refinement
 - Gary Klein, "Performing a Project Premortem", Harvard Business Review, Sept 2007: https://hbr.org/2007/09/performing-a-project-premortem
-- US Army, *A Leader's Guide to After-Action Reviews* (TC 25-20, 1993): https://www.acq.osd.mil/dpap/ccap/cc/jcchb/Files/Topical/After_Action_Report/resources/tc_25-20.pdf (dead link, replacement not found, unverified)
+- US Army, *A Leader's Guide to After-Action Reviews* (TC 25-20, 1993). The old PDF link is dead. Army sites refuse automated reading; search results name TC 7-0.1, *After Action Reviews*, as its successor (not opened)
 - Google SRE book, "Postmortem Culture: Learning from Failure": https://sre.google/sre-book/postmortem-culture/
 - David Allen, GTD weekly review: https://gettingthingsdone.com/ (old weekly-review episode URL is dead)
 - Basecamp, *Shape Up* (betting table, cool-down, circuit breaker): https://basecamp.com/shapeup/2.2-chapter-08 , https://basecamp.com/shapeup/2.1-chapter-07

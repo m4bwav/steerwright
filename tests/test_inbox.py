@@ -33,11 +33,11 @@ class Inbox(unittest.TestCase):
         global SET
         proj = self.d / "proj"
         SET = str(proj / "ask" / "takes")
-        write(proj / "ai-docs" / "HANDOFF.md", "# h\n\n## Waiting on Mark\n- Pick a banner\n- OK to publish to npm?\n\n## Next\n- x\n")
-        write(self.d / "grindstate" / "WAITING.md", "# Waiting on a person (generated)\n- Mark: Card art (g1), answers on the askwright set, %s; unblocks 0\n- Jenny: other\n" % SET)
+        write(proj / "ai-docs" / "HANDOFF.md", "# h\n\n## Waiting on Sam\n- Pick a banner\n- OK to publish to npm?\n\n## Next\n- x\n")
+        write(self.d / "grindstate" / "WAITING.md", "# Waiting on a person (generated)\n- Sam: Card art (g1), answers on the askwright set, %s; unblocks 0\n- Alex: other\n" % SET)
         write(self.d / "grind" / "runs.jsonl", json.dumps({"state": str(self.d / "grindstate")}) + "\n")
-        write(self.d / "backlog" / "b.md", "- [ ] Decide engage #S #needs-mark\n- [x] done #needs-mark\n- [ ] Not mine #M\n")
-        write(self.d / "steer" / "config.json", json.dumps({"inbox_backlogs": [str(self.d / "backlog")]}))
+        write(self.d / "backlog" / "b.md", "- [ ] Decide engage #S #needs-sam\n- [x] done #needs-sam\n- [ ] Not mine #M\n- [ ] Hers #needs-alex\n")
+        self.config(owner="Sam", inbox_backlogs=[str(self.d / "backlog")])
         data = sw.load()
         data["projects"]["proj"] = sw.new_project("proj", [proj, self.d / "grindstate"])
         sw.save(data)
@@ -49,6 +49,71 @@ class Inbox(unittest.TestCase):
 
     def tearDown(self):
         self.env.__exit__()
+
+    def config(self, **kw):
+        write(self.d / "steer" / "config.json", json.dumps(kw))
+
+    def test_heading_may_say_more_than_the_name(self):
+        for head, n in (("Waiting on Sam", 1), ("Waiting on Sam (asked 2026-12-05)", 1), ("Waiting on the owner", 1), ("waiting on you:", 1),
+                        ("Waiting on Alex and Sam", 1), ("Waiting on Alex", 0), ("Waiting on Samantha", 0), ("Done", 0)):
+            self.assertEqual(len(inbox.handoff_bullets("# h\n\n## %s\n\n- pick one\n\n## Next\n- x\n" % head)), n, head)
+        self.config()  # no owner set: whoever is named may be the user
+        self.assertEqual(len(inbox.handoff_bullets("## Waiting on Alex\n- pick one\n")), 1)
+
+    def test_without_an_owner_every_name_counts(self):
+        self.config(inbox_backlogs=[str(self.d / "backlog")])
+        self.assertEqual([i["title"] for i in inbox.collect(only=["grind"])["items"]], ["Sam: Card art (g1)", "Alex: other"])
+        self.assertEqual(len(inbox.collect(only=["backlog"])["items"]), 2)
+
+    def test_lines_without_a_name_fold_into_one(self):
+        write(self.d / "grindstate" / "WAITING.md", "- anyone: Play it (g2), a tester; unblocks 1\n- anyone: Merge it (g3); unblocks 0\n- sam: Pick (g4); unblocks 0\n")
+        self.assertEqual([i["title"] for i in inbox.collect(only=["grind"])["items"]], ["Pick (g4); unblocks 0"])
+        self.config()
+        self.assertEqual([i["title"] for i in inbox.collect(only=["grind"])["items"]],
+                         ["sam: Pick (g4); unblocks 0", "2 grind items wait on somebody, no name given"])
+
+    def test_no_backlog_folder_is_assumed(self):
+        self.config(owner="Sam")
+        self.assertEqual(inbox.c_backlog(), [])
+
+    def test_pull_requests_of_whoever_is_signed_in(self):
+        asked = []
+        with unittest.mock.patch.object(inbox, "run", lambda cmd, timeout=60: asked.append(cmd) or "[]"):
+            inbox.c_prs()
+            self.assertEqual([c.count("@me") for c in asked], [1, 1, 1])
+            self.config(github_user="octocat")
+            inbox.c_prs()
+        self.assertEqual([c.count("octocat") for c in asked[3:]], [1, 1, 1])
+
+    def test_sets_count_while_a_visible_question_is_open(self):
+        def aset(name, questions, answers, **files):
+            s = self.d / "sets" / name
+            write(s / "questions.json", json.dumps({"title": name, "questions": questions}))
+            write(s / "answers.json", json.dumps({"answers": answers}))
+            for f, text in files.items():
+                write(s / f.replace("_", "."), text)
+            write(sw.sib_home("askwright") / "sessions" / (name + ".json"), json.dumps({"path": str(s)}))
+        yes = {"choice": "a", "state": "answered"}
+        q = lambda i, **kw: dict({"id": i, "kind": "choice"}, **kw)
+        aset("half", [q("a"), q("b"), q("c")], {"a": yes})
+        aset("full", [q("a"), q("b", show_if={"question": "a", "option": ["z"]})], {"a": yes})
+        aset("shut", [q("a", status="closed")], {})
+        aset("fresh", [q("a")], {})
+        aset("dropped", [q("a")], {}, uses_jsonl=json.dumps({"kind": "dismissed", "t": "2026-12-01T00:00:00Z"}))
+        aset("used", [q("a"), q("b")], {"a": yes}, applied_json="{}")
+        self.assertEqual(sorted(i["title"] for i in inbox.collect(only=["ask-unanswered"])["items"]), ["fresh", "half (2 of 3 still open)"])
+
+    def test_only_blocked_chains_wait(self):
+        states = ("finished", "running", "ready", "ledger", None, "waiting", "no-progress", "stopped")
+        led = self.d / "proj" / "chains.json"
+        write(led, json.dumps({"project": str(self.d / "proj"), "chains": [{"name": str(s), "state": s} for s in states]}))
+        write(self.d / "chain" / "runs.json", json.dumps({"runs": {str(led): {}}}))
+        self.assertEqual([i["title"] for i in inbox.collect(only=["chain"])["items"]],
+                         ["chain waiting waiting", "chain no-progress no-progress", "chain stopped stopped"])
+
+    def test_an_unknown_source_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "ask-unanswered"):
+            quiet(["inbox", "--source", "pr"])
 
     def test_page_groups_filters_and_mounts(self):
         code, body, ctype = sw.render("/inbox", "fresh=1", "/steer")
@@ -175,6 +240,13 @@ class Inbox(unittest.TestCase):
         m = json.loads(quiet(["inbox", "--metrics", "--json"]))
         self.assertEqual(len(m["weeks"]), 12)
         self.assertIn("proj", m["projects"])
+
+    def test_a_week_without_items_has_no_median(self):
+        empty = unittest.mock.patch.object(inbox, "collect", return_value={"items": [], "summary": {}})
+        with empty:
+            text = quiet(["inbox", "--metrics"])
+        self.assertIn("median - d", text)
+        self.assertNotIn("None", text)
 
 
 if __name__ == "__main__":

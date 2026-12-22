@@ -7,9 +7,10 @@ grindwright state: this script never writes their files.
   sw.py discover [--root DIR ...] [--apply]   propose registry entries from sibling state (askwright projects,
                                               chain ledgers, grind states, ai-docs/HANDOFF.md); --apply adds them
   sw.py add NAME --path DIR [--kind K] [--goal G] [--done-when D] [--target YYYY-MM-DD]
+  sw.py set NAME [--goal G] [--done-when D] [--target YYYY-MM-DD|none] [--kind K] [--path DIR]   change them later
   sw.py status [NAME] [--json] [--all]        portfolio or one project: health, activity, open asks, flow
   sw.py item NAME add TITLE | done ID | drop ID   steerwright's own remaining-items list (for projects with no grind ledger)
-  sw.py forecast NAME [--trials 10000]        Monte Carlo finish range from weekly throughput (50/85/95 %)
+  sw.py forecast NAME [--trials 10000]        Monte Carlo finish range from past throughput (50/85/95 %)
   sw.py review NAME [--weeks N] [--no-serve]  weekly review: progress, stalls, next actions, keep/table/abandon check
                                               written as an askwright set under ~/.steerwright/reviews and served
   sw.py table NAME [--revisit YYYY-MM-DD] [--wake TEXT]   (no --revisit: tabled indefinitely)
@@ -21,9 +22,9 @@ grindwright state: this script never writes their files.
   sw.py stall [WEEKS]                         show or set the stall rule for reviews (default 8 weeks)
   sw.py merge NAME... --into NAME             fold projects into one (a group counts once against the WIP limit)
   sw.py serve [--port P] [--own] [--detach] [--open]  pages inside askwright's server when installed, else its own
-  sw.py inbox [--json] [--fresh] [--source S] [--metrics]  everything waiting on Mark across tools (read-only, cached 15 min)
+  sw.py inbox [--json] [--fresh] [--source S] [--metrics]  everything waiting on you across tools (read-only, cached 15 min)
   sw.py tidy [--json] [--all] [--only K]      dry run: leftover worktrees, branches, servers, scratch, each safe/ask/keep with why
-  sw.py tidy --apply [--only K]              remove the safe ones (after Mark's yes: tidy_apply_ok in config.json)
+  sw.py tidy --apply [--only K]              remove the safe ones (after the user's yes: tidy_apply_ok in config.json)
   sw.py up | down                            start steerwright + askwright dashboard, build chain/grind indexes, open;
                                               down stops only the PIDs up started
 """
@@ -31,6 +32,7 @@ import argparse
 import html
 import importlib
 import json
+import math
 import os
 import random
 import re
@@ -47,13 +49,14 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 STATUSES = ("active", "parked", "tabled", "abandoned", "done")
 KINDS = ("software", "game", "film", "art", "music", "writing", "engineering", "other")
 DEFAULT_PORT = 47630
 DEFAULT_WIP = 8
 STALL_WEEKS = 8
 CACHE_TTL = 300
+MIN_SAMPLES = 8  # weeks (or days) of history a forecast needs: the next one then lies in the range seen so far 7 times in 9
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "Library", "Temp", "obj", "bin", "Logs"}
 
 
@@ -117,8 +120,31 @@ def under(child, parent):
 
 
 def is_temp(p):
-    t = norm(os.environ.get("TEMP") or os.environ.get("TMPDIR") or "/tmp")
-    return norm(p).startswith(t)
+    return under(p, os.environ.get("TEMP") or os.environ.get("TMPDIR") or "/tmp")
+
+
+def config():
+    """~/.steerwright/config.json: what is personal to one person or machine. Every key is optional."""
+    c = read_json(home() / "config.json", {})
+    return c if isinstance(c, dict) else {}
+
+
+def owner():
+    """The name other tools write for the user ("- Sam: ...", "## Waiting on Sam", "#needs-sam"); "" when not set."""
+    return str(config().get("owner") or "").strip()
+
+
+def iso_date(text, flag):
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        sys.exit(f"{flag} needs a date as YYYY-MM-DD, not {text!r}")
+
+
+def next_id(rows, prefix, width=0):
+    """One above the highest number in use, so a merge or an odd file never hands out an id twice."""
+    used = [int(m.group(1)) for m in (re.fullmatch(prefix + r"(\d+)", str(r.get("id") or "")) for r in rows) if m]
+    return prefix + str(max(used, default=0) + 1).zfill(width)
 
 
 def slug(name):
@@ -202,6 +228,28 @@ def askwright_projects():
     return out
 
 
+def open_questions(q, answers):
+    """The questions of a set that wait on the person: open, on the page (a follow-up shows only after the answer
+    that triggers it) and not answered in their current version. The same rule as askwright's own status."""
+    qs = [x for x in q.get("questions") or [] if isinstance(x, dict)]
+    by_id = {x.get("id"): x for x in qs}
+    ans = lambda x: answers.get(x.get("id")) or {}
+    answered = lambda x: ans(x).get("state") == "answered" and ans(x).get("q_rev") in (None, x.get("rev", 1))
+
+    def shown(x, seen=()):
+        cond = x.get("show_if")
+        if not isinstance(cond, dict):
+            return True
+        trig = by_id.get(cond.get("question"))
+        seen = (*seen, x.get("id"))
+        if not trig or trig.get("id") in seen or not shown(trig, seen) or not answered(trig):
+            return False
+        want = cond.get("option") or []
+        return bool(set(ans(trig).get("choices") or [ans(trig).get("choice")]) & set([want] if isinstance(want, str) else want))
+
+    return [x for x in qs if x.get("status", "open") == "open" and shown(x) and not answered(x)]
+
+
 def set_project_name(q):
     pr = q.get("project")
     return (pr.get("name") if isinstance(pr, dict) else pr) or ""
@@ -266,17 +314,24 @@ def git_identity(path):
 
 
 def is_side_copy(path):
-    """Worktree or scratch clone folders by Mark's naming: _wt/x, x-wt-y, wt-x, or a .git file."""
+    """Worktree or scratch clone folders by their usual names (_wt/x, x-wt-y, wt-x) or a .git file."""
     n = Path(path).name
     return Path(path).parent.name == "_wt" or "-wt-" in n or n.startswith("wt-") or (Path(path) / ".git").is_file()
 
 
+KIND_WORDS = (("software", ("plugin",)), ("film", ("film", "video", "movie", "duel", "trailer")), ("music", ("music", "song", "album")),
+              ("game", ("game", "unity", "roblox", "godot", "deck")), ("art", ("art", "arts", "sprite", "pixel")),
+              ("writing", ("book", "story", "novel", "writing")), ("software", ("lib", "libs", "library", "app", "apps", "cli", "api")))
+
+
 def guess_kind(text):
-    t = text.lower()
-    for kind, words in (("film", ("film", "video", "movie", "duel", "trailer")), ("music", ("music", "song", "album")),
-                        ("game", ("game", "unity", "roblox", "arvum", "deck")), ("art", ("art", "sprite", "pixel")),
-                        ("writing", ("book", "story", "novel", "writing")), ("software", ("wright", "plugin", "lib", "app"))):
-        if any(w in t for w in words):
+    """A first guess from the words of the name and path. Words of four letters and more also match longer forms
+    (games, gamedev); short ones must match whole, or "chartwright" and "smart" would both be art."""
+    words = re.findall(r"[a-z]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", text).lower())
+    if any(w.endswith("wright") for w in words):  # this plugin family's naming
+        return "software"
+    for kind, keys in KIND_WORDS:
+        if any(w == k or len(k) > 3 and w.startswith(k) for w in words for k in keys):
             return kind
     return "other"
 
@@ -373,13 +428,13 @@ def gather_raw(p):
     for path, q, a in askwright_sets():
         if set_project_name(q).lower() not in names and not any(under(path, x) for x in paths):
             continue
-        open_q = [x for x in q.get("questions", []) if x.get("status", "open") == "open"]
-        unanswered = [x for x in open_q if (a.get(x.get("id"), {}) or {}).get("state") != "answered"]
+        unanswered = open_questions(q, a)
+        total = len(unanswered) + sum(1 for x in q.get("questions", []) if (a.get(x.get("id")) or {}).get("state") == "answered")
         g["asks_open"] += len(unanswered)
-        g["asks_answered"] += len(open_q) - len(unanswered)
+        g["asks_answered"] += total - len(unanswered)
         srv = read_json(Path(path, "server.json"), {}) or {}
         g["ask_sets"].append({"path": path, "title": q.get("title", Path(path).name), "open": len(unanswered),
-                              "total": len(open_q), "url": srv.get("url"), "updated": q.get("updated")})
+                              "total": total, "url": srv.get("url"), "updated": q.get("updated")})
         for ans in a.values():
             d = parse_ts((ans or {}).get("updated"))
             if d:
@@ -424,6 +479,7 @@ def gather_raw(p):
     for it in p.get("items", []):
         g["items"].append({"id": it["id"], "title": it["title"], "lane": "steer", "created": parse_ts(it.get("created")),
                            "started": None, "done": parse_ts(it.get("done")), "state": it.get("state", "todo")})
+        g["activity"] += [("item", d) for d in (parse_ts(it.get(k)) for k in ("created", "done", "dropped_at")) if d]
     # continue prompts, handoff, git, log
     for x in paths:
         for pat in ("ai-docs/plans/*continue-prompt*.md", "ai-docs/plans/*next-session-prompt*.md"):
@@ -469,6 +525,11 @@ def week_start(d):
     return d - timedelta(days=d.weekday())
 
 
+def nearest_rank(xs, q):
+    """The q-th percentile (whole number) of a sorted list: the smallest value that at least q % do not exceed."""
+    return xs[max(0, -(-q * len(xs) // 100) - 1)] if xs else None
+
+
 def flow(items, weeks=12):
     """Weekly burn-up, cumulative flow, throughput, cycle times and aging from item dates."""
     end = week_start(today())
@@ -486,37 +547,76 @@ def flow(items, weeks=12):
                      "todo": scope - done - doing, "throughput": thru})
     cycles = sorted(((i["done"] - (i["started"] or i["created"])).total_seconds() / 86400)
                     for i in live if i["done"])
-    def pct(xs, q):
-        return round(xs[min(len(xs) - 1, int(q * len(xs)))], 1) if xs else None
+    def pct(q):
+        v = nearest_rank(cycles, q)
+        return None if v is None else round(v, 1)
     now = datetime.combine(today(), datetime.min.time()) + timedelta(days=1)
     aging = sorted(({"id": i["id"], "title": i["title"], "age": round((now - (i["started"] or i["created"])).total_seconds() / 86400, 1),
                      "state": i["state"]} for i in live if not i["done"]), key=lambda r: -r["age"])
     remaining = sum(1 for i in live if not i["done"])
-    return {"weeks": rows, "cycle": {"n": len(cycles), "p50": pct(cycles, .5), "p85": pct(cycles, .85), "p95": pct(cycles, .95)},
+    return {"weeks": rows, "cycle": {"n": len(cycles), "p50": pct(50), "p85": pct(85), "p95": pct(95)},
             "aging": aging, "remaining": remaining, "done": sum(1 for i in live if i["done"])}
 
 
-def monte_carlo(throughput, remaining, trials=10000, seed=None):
-    """Weeks until `remaining` items are done, resampling weekly throughput. Returns percentiles and finish dates."""
-    sample = [t for t in throughput]
+def monte_carlo(sample, remaining, trials=10000, seed=None, period_days=7):
+    """How long until `remaining` items are done, resampling finished counts per period (a week, or a day)."""
     if remaining <= 0:
         return {"remaining": 0, "note": "nothing left"}
     if not sample or sum(sample) == 0:
         return {"remaining": remaining, "note": "no throughput in the sample window; no forecast"}
     rng = random.Random(seed)
+    cap = 3650 // period_days
+    trials = min(trials, max(500, 2_000_000 * sum(sample) // (remaining * len(sample))))  # a slow project needs many draws per trial
     results = []
     for _ in range(trials):
-        left, w = remaining, 0
-        while left > 0 and w < 520:
+        left, n = remaining, 0
+        while left > 0 and n < cap:
             left -= rng.choice(sample)
-            w += 1
-        results.append(w)
+            n += 1
+        results.append(n)
     results.sort()
-    out = {"remaining": remaining, "trials": trials, "sample_weeks": len(sample)}
+    out = {"remaining": remaining, "trials": trials}
     for q in (50, 85, 95):
-        wk = results[min(trials - 1, int(q / 100 * trials))]
-        out[f"p{q}"] = {"weeks": wk, "date": (today() + timedelta(weeks=wk)).isoformat()}
+        n = nearest_rank(results, q)
+        days = n * period_days
+        out[f"p{q}"] = {"weeks": n if period_days == 7 else round(days / 7, 1), "days": days,
+                        "date": (today() + timedelta(days=days)).isoformat()}
+        if n >= cap:
+            out[f"p{q}"]["note"] = "ten years or more"
     return out
+
+
+def forecast(items, remaining, weeks=12, trials=10000, seed=None):
+    """monte_carlo on the project's own past: items finished per 7 days over the last `weeks`, or per day while there
+    are fewer than MIN_SAMPLES full weeks. Periods end yesterday and begin with the first item, because today is not
+    over and time before the project would count as periods in which nothing got done."""
+    if remaining <= 0:
+        return monte_carlo([], 0)
+    live = [i for i in items if i["state"] != "dropped" and i["created"]]
+    first = min((min(d.date() for d in (i["created"], i["started"], i["done"]) if d) for i in live), default=today())
+    history = min((today() - first).days, weeks * 7)  # full days before today
+    unit, size = ("week", 7) if history // 7 >= MIN_SAMPLES else ("day", 1)
+    n = history // size
+    if n < MIN_SAMPLES:
+        return {"remaining": remaining, "note": f"only {history} full day{'' if history == 1 else 's'} of history; a forecast needs {MIN_SAMPLES}"}
+    counts = [0] * n
+    for i in live:
+        k = ((today() - i["done"].date()).days - 1) // size if i["done"] else -1
+        if 0 <= k < n:
+            counts[k] += 1
+    out = monte_carlo(counts, remaining, trials, seed, size)
+    out["sample"] = {"unit": unit, "n": n, "finished": sum(counts), "from": (today() - timedelta(days=n * size)).isoformat(),
+                     "to": (today() - timedelta(days=1)).isoformat()}
+    return out
+
+
+def forecast_text(mc):
+    """One line for a page: the three dates with their confidence, what is left and what the odds rest on."""
+    if "p50" not in mc:
+        return mc.get("note", "")
+    s = mc["sample"]
+    return (" · ".join(f"{mc[k].get('note') or mc[k]['date']} ({k[1:]} %)" for k in ("p50", "p85", "p95"))
+            + f", {mc['remaining']} items left (from {s['finished']} finished in the last {s['n']} {s['unit']}s)")
 
 
 # ---------- review ----------
@@ -531,7 +631,7 @@ def review_findings(p, g, f, wip_over, stall_weeks=STALL_WEEKS):
             flags.append(f"No progress for {idle} days (kill criterion: {stall_weeks} weeks).")
         guess = "table"
     if p.get("target") and f["remaining"]:
-        mc = monte_carlo([w["throughput"] for w in f["weeks"]], f["remaining"], seed=1)
+        mc = forecast(g["items"], f["remaining"], seed=1)
         if "p85" in mc and mc["p85"]["date"] > p["target"]:
             flags.append(f"85 % forecast {mc['p85']['date']} is past the target {p['target']}.")
     if wip_over:
@@ -957,7 +1057,7 @@ def main_page(data, show_all=False):
             + f"<h2>Current work</h2><div class='strip'>{' · '.join(strip) or '<span class=mut>nothing moving in the last 2 days</span>'}</div>"
             + ("<h2>Projects</h2><table><tr><th>Project</th><th>Status</th><th>Last activity</th><th class='num'>Open asks</th><th class='num'>Chains running</th><th>Grind items</th><th>Next action</th></tr>"
                + "".join(rows) + "</table>" if rows else
-               "<h2>Projects</h2><p class='mut'>No live projects. Find them with <code>sw.py discover</code> or add one with <code>sw.py add NAME PATH</code>"
+               "<h2>Projects</h2><p class='mut'>No live projects. Find them with <code>sw.py discover</code> or add one with <code>sw.py add NAME --path DIR</code>"
                + (", or show the hidden ones below." if hidden else ".") + "</p>")
             + ((f"<details><summary>{len(hidden)} tabled, done or abandoned (hidden) · <a href='/?all=1'>show all</a></summary>"
                 f"<p>{' · '.join(hidden)}</p></details>") if hidden else ("<p><a href='/'>hide tabled, done and abandoned</a></p>" if show_all else ""))
@@ -970,9 +1070,7 @@ def project_page(key, p):
     f = flow(g["items"])
     h, why = health(p, g)
     labels = [w["week"] for w in f["weeks"]]
-    mc = monte_carlo([w["throughput"] for w in f["weeks"]], f["remaining"], seed=1)
-    fc = (f"{mc['p50']['date']} (50 %) · {mc['p85']['date']} (85 %) · {mc['p95']['date']} (95 %), {mc['remaining']} items left"
-          if "p50" in mc else mc.get("note", ""))
+    fc = forecast_text(forecast(g["items"], f["remaining"], seed=1))
     charts = ""
     if g["items"]:
         charts = ("<div class='charts'>"
@@ -998,7 +1096,7 @@ def project_page(key, p):
         ib = sibling_module("inbox")
         wm = ib.metrics(read_json(home() / "inbox-cache.json", None) or {"items": []}, project=key)  # cache only, never the collectors
         if any(w["count"] for w in wm):
-            charts += svg_lines([("waiting", [w["count"] for w in wm]), ("Mark-minutes", [w["minutes"] for w in wm])],
+            charts += svg_lines([("waiting", [w["count"] for w in wm]), ("minutes", [w["minutes"] for w in wm])],
                                 [w["week"] for w in wm], title="Waiting on you for this project, per week")
     except Exception:  # the project page never fails on the inbox
         pass
@@ -1371,22 +1469,19 @@ def write_shortcut():
 
 # ---------- grouping ----------
 
-GROUP_RULES = (
-    # (group name, kind, test on the root path) - first match wins; no match keeps the project on its own
-    ("Plugins", "software", lambda r: Path(r, ".claude-plugin").is_dir() or any(Path(r, "skills").glob("*/SKILL.md"))
-     or Path(r).name.lower() == "plugin-backlog"),
-    ("Arvum Electrum", "game", lambda r: "arvum" in str(r).lower() or "avrum" in str(r).lower()),
-    ("Films", "film", lambda r: norm(r).startswith(norm("D:/ComfyUI/output/video"))),
-)
-
-
 def group_of(root):
-    for name, kind, test in GROUP_RULES:
-        try:
-            if test(root):
-                return name, kind
-        except OSError:
-            pass
+    """(group name, kind) of a folder: the first match in config.json `groups` ({name, kind, under: [folders],
+    contains: [words in the path]}), then agent plugins together. No match keeps the project on its own."""
+    rules = config().get("groups")
+    for r in rules if isinstance(rules, list) else []:
+        if isinstance(r, dict) and r.get("name") and (any(under(root, x) for x in r.get("under") or [])
+                                                      or any(str(w).lower() in str(root).lower() for w in r.get("contains") or [])):
+            return r["name"], r.get("kind") if r.get("kind") in KINDS else "other"
+    try:
+        if Path(root, ".claude-plugin").is_dir() or any(Path(root, "skills").glob("*/SKILL.md")):
+            return "Plugins", "software"
+    except OSError:
+        pass
     return None, None
 
 
@@ -1437,7 +1532,8 @@ def cmd_discover(a):
     for st in grind_states():
         prof = read_json(Path(st, "profile.json"), {}) or {}
         add(project_root(st), prof.get("project"), "grindwright", st)
-    roots = a.root or [str(Path(__file__).resolve().parents[4])]
+    cfg = config()
+    roots = a.root or cfg.get("discover_roots") or cfg.get("tidy_roots") or [os.getcwd()]
     for r in scan_handoffs(roots):
         add(r, None, "handoff", str(Path(r, "ai-docs", "HANDOFF.md")))
     # fold side copies and worktrees into the main checkout of the same repo
@@ -1483,7 +1579,7 @@ def cmd_discover(a):
             log_event(p, "discovered", ", ".join(pr["sources"]))
             data["projects"][key] = p
         save(data)
-    print(json.dumps({"proposals": proposals, "applied": bool(a.apply)}, indent=1, default=str))
+    print(json.dumps({"roots": [str(r) for r in roots], "proposals": proposals, "applied": bool(a.apply)}, indent=1, default=str))
 
 
 def cmd_add(a):
@@ -1491,11 +1587,33 @@ def cmd_add(a):
     key = slug(a.name)
     if key in data["projects"]:
         sys.exit(f"{a.name} already registered")
-    p = new_project(a.name, a.path, a.kind, a.goal or "", a.done_when or "", a.target)
+    p = new_project(a.name, a.path, a.kind, a.goal or "", a.done_when or "", iso_date(a.target, "--target") if a.target else None)
     log_event(p, "added")
     data["projects"][key] = p
     save(data)
-    print(json.dumps({"added": key}))
+    print(json.dumps(dict({"added": key}, **missing_paths(a.path))))
+
+
+def missing_paths(paths):
+    gone = [str(x) for x in paths if not Path(x).exists()]
+    return {"warning": "not found, so there is nothing to read there: " + "; ".join(gone)} if gone else {}
+
+
+def cmd_set(a):
+    """Fill in or change what add took: a review flags a missing definition of done, this records it."""
+    data = load()
+    k, p = get(data, a.name)
+    new = {f: v for f, v in (("goal", a.goal), ("done_when", a.done_when), ("kind", a.kind)) if v is not None}
+    if a.target is not None:
+        new["target"] = None if a.target.lower() == "none" else iso_date(a.target, "--target")
+    if a.path:
+        new["paths"] = p.get("paths", []) + [x for x in a.path if x not in p.get("paths", [])]
+    if not new:
+        sys.exit("nothing to set: give --goal, --done-when, --target, --kind or --path")
+    p.update(new)
+    log_event(p, "set", ", ".join(sorted(new)))
+    save(data)
+    print(json.dumps(dict({"set": k}, **new, **missing_paths(a.path or []))))
 
 
 def status_row(k, p):
@@ -1522,15 +1640,24 @@ def cmd_status(a):
         print(f"{r['health']:7} {r['name'][:32]:32} {r['status']:9} {r['why']:22} asks {r['asks_open']:<3} left {r['items_left']:<4} next: {(r['next'] or ['-'])[0][:60]}")
 
 
+def find_row(rows, arg, word, noun):
+    """The row with this id or this title (any letter case), an open one first; no such row: exit and name the open ones."""
+    closed = ("done", "dropped", "closed")
+    rows = sorted(rows, key=lambda r: r["state"] in closed)
+    for r in [r for r in rows if r["id"] == arg] + [r for r in rows if r[word].lower() == arg.lower()]:
+        return r
+    left = ", ".join(f"{r['id']} {r[word]}" for r in rows if r["state"] not in closed) or "none"
+    sys.exit(f"no {noun} {arg!r}; open: {left}")
+
+
 def cmd_item(a):
     data = load()
     k, p = get(data, a.name)
     items = p.setdefault("items", [])
     if a.op == "add":
-        iid = f"s{len(items) + 1:03d}"
-        items.append({"id": iid, "title": a.arg, "created": now_iso(), "state": "todo"})
+        items.append({"id": next_id(items, "s", 3), "title": a.arg, "created": now_iso(), "state": "todo"})
     else:
-        it = next((i for i in items if i["id"] == a.arg), None) or sys.exit(f"no item {a.arg}")
+        it = find_row(items, a.arg, "title", "item")
         it["state"] = "done" if a.op == "done" else "dropped"
         it["done" if a.op == "done" else "dropped_at"] = now_iso()
     p["updated"] = now_iso()
@@ -1542,10 +1669,10 @@ def cmd_forecast(a):
     data = load()
     k, p = get(data, a.name)
     g = gather(p)
-    f = flow(g["items"], weeks=a.weeks)
-    mc = monte_carlo([w["throughput"] for w in f["weeks"]], f["remaining"], a.trials)
+    mc = forecast(g["items"], flow(g["items"])["remaining"], a.weeks, a.trials)
     mc["target"] = p.get("target")
-    mc["method"] = "Monte Carlo: resample weekly throughput from the last %d weeks until remaining reaches 0" % a.weeks
+    if "sample" in mc:
+        mc["method"] = f"Monte Carlo: draw past {mc['sample']['unit']}s at random until nothing remains, {mc['trials']} times"
     print(json.dumps(mc, indent=1))
 
 
@@ -1554,8 +1681,9 @@ def cmd_review(a):
     k, p = get(data, a.name)
     g = gather(p)
     f = flow(g["items"])
-    active = sorted(((kk, gather(pp)["idle_days"] or 0) for kk, pp in data["projects"].items() if pp["status"] == "active"),
-                    key=lambda r: r[1])
+    idle = lambda pp: gather(pp)["idle_days"]
+    active = sorted(((kk, math.inf if idle(pp) is None else idle(pp)) for kk, pp in data["projects"].items() if pp["status"] == "active"),
+                    key=lambda r: r[1])  # nothing on record is the quietest of all
     over = len(active) > data["wip_limit"] and k in [kk for kk, _ in active[data["wip_limit"]:]]
     flags, guess = review_findings(p, g, f, over, a.weeks or data["stall_weeks"])
     acts = next_actions(g, 3, p)
@@ -1575,7 +1703,7 @@ def cmd_table(a):
     data = load()
     k, p = get(data, a.name)
     if a.revisit:
-        date.fromisoformat(a.revisit)
+        iso_date(a.revisit, "--revisit")
     p.update(status="tabled", revisit=a.revisit, wake=a.wake or "when reactivated")
     log_event(p, "tabled" + ("" if a.revisit else " indefinitely"), f"revisit {a.revisit or 'never'}; wake: {p['wake']}")
     save(data)
@@ -1629,7 +1757,16 @@ def cmd_merge(a):
         if k == tk:
             continue
         tp["paths"] += [x for x in p.get("paths", []) if x not in tp["paths"]]
-        tp.setdefault("items", []).extend(p.get("items", []))
+        for field, prefix, width in (("items", "s", 3), ("milestones", "m", 0), ("risks", "r", 0)):
+            rows = tp.setdefault(field, [])
+            for r in p.get(field, []):
+                rows.append(dict(r, id=next_id(rows, prefix, width)) if r.get("id") in {x.get("id") for x in rows} else r)
+        for field in ("goal", "done_when", "target", "next_actions"):
+            if p.get(field) and not tp.get(field):
+                tp[field] = p[field]
+        alias = tp.setdefault("sources", {}).setdefault("askwright", [])  # its question sets still match by name
+        if p["name"] not in alias:
+            alias.append(p["name"])
         for src, refs in p.get("sources", {}).items():
             tp.setdefault("sources", {}).setdefault(src, []).extend(x for x in refs if x not in tp["sources"][src])
         log_event(tp, "merged", p["name"])
@@ -1727,12 +1864,10 @@ def cmd_milestone(a):
     ms = p.setdefault("milestones", [])
     if a.op == "add":
         if a.date:
-            date.fromisoformat(a.date)
-        ms.append({"id": f"m{len(ms) + 1}", "title": a.arg, "date": a.date, "state": "open"})
+            iso_date(a.date, "--date")
+        ms.append({"id": next_id(ms, "m"), "title": a.arg, "date": a.date, "state": "open"})
     else:
-        m = next((m for m in ms if m["id"] == a.arg or m["title"] == a.arg), None)
-        if not m:
-            sys.exit(f"no milestone {a.arg!r}")
+        m = find_row(ms, a.arg, "title", "milestone")
         m["state"] = "done" if a.op == "done" else "dropped"
         m["closed"] = today().isoformat()
     log_event(p, f"milestone {a.op}", a.arg)
@@ -1745,12 +1880,10 @@ def cmd_risk(a):
     k, p = get(data, a.name)
     rs = p.setdefault("risks", [])
     if a.op == "add":
-        rs.append({"id": f"r{len(rs) + 1}", "text": a.arg, "likelihood": a.likelihood, "impact": a.impact,
+        rs.append({"id": next_id(rs, "r"), "text": a.arg, "likelihood": a.likelihood, "impact": a.impact,
                    "plan": a.plan or "", "state": "open", "added": today().isoformat()})
     else:
-        r = next((r for r in rs if r["id"] == a.arg), None)
-        if not r:
-            sys.exit(f"no risk {a.arg!r}")
+        r = find_row(rs, a.arg, "text", "risk")
         r["state"] = "closed"
         r["closed"] = today().isoformat()
     log_event(p, f"risk {a.op}", a.arg)
@@ -1793,7 +1926,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="steerwright: drive projects to done, tabled or abandoned")
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("discover"); s.add_argument("--root", action="append"); s.add_argument("--apply", action="store_true"); s.add_argument("--since", type=int, default=30); s.add_argument("--no-group", action="store_true"); s.set_defaults(fn=cmd_discover)
+    s = sub.add_parser("discover"); s.add_argument("--root", action="append", help="a folder that holds projects (default: discover_roots in config.json, else the current folder)"); s.add_argument("--apply", action="store_true"); s.add_argument("--since", type=int, default=30); s.add_argument("--no-group", action="store_true"); s.set_defaults(fn=cmd_discover)
     s = sub.add_parser("merge"); s.add_argument("names", nargs="+"); s.add_argument("--into", required=True); s.set_defaults(fn=cmd_merge)
     s = sub.add_parser("stall"); s.add_argument("weeks", nargs="?", type=int); s.set_defaults(fn=cmd_stall)
     s = sub.add_parser("rename"); s.add_argument("name"); s.add_argument("new"); s.set_defaults(fn=cmd_rename)
@@ -1803,6 +1936,8 @@ def main(argv=None):
     s.add_argument("--likelihood", choices=("low", "med", "high"), default="med"); s.add_argument("--impact", choices=("low", "med", "high"), default="med"); s.add_argument("--plan"); s.set_defaults(fn=cmd_risk)
     s = sub.add_parser("add"); s.add_argument("name"); s.add_argument("--path", action="append", required=True)
     s.add_argument("--kind", choices=KINDS, default="other"); s.add_argument("--goal"); s.add_argument("--done-when"); s.add_argument("--target"); s.set_defaults(fn=cmd_add)
+    s = sub.add_parser("set"); s.add_argument("name"); s.add_argument("--goal"); s.add_argument("--done-when"); s.add_argument("--target", help="YYYY-MM-DD, or none")
+    s.add_argument("--kind", choices=KINDS); s.add_argument("--path", action="append", help="one more folder"); s.set_defaults(fn=cmd_set)
     s = sub.add_parser("status"); s.add_argument("name", nargs="?"); s.add_argument("--json", action="store_true"); s.add_argument("--all", action="store_true", help="include tabled, done and abandoned"); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("item"); s.add_argument("name"); s.add_argument("op", choices=("add", "done", "drop")); s.add_argument("arg"); s.set_defaults(fn=cmd_item)
     s = sub.add_parser("forecast"); s.add_argument("name"); s.add_argument("--trials", type=int, default=10000); s.add_argument("--weeks", type=int, default=12); s.set_defaults(fn=cmd_forecast)
@@ -1817,9 +1952,9 @@ def main(argv=None):
     s = sub.add_parser("serve"); s.add_argument("--port", type=int); s.add_argument("--own", action="store_true", help="its own server, not inside askwright's"); s.add_argument("--detach", action="store_true"); s.add_argument("--open", action="store_true"); s.set_defaults(fn=cmd_serve)
     s = sub.add_parser("up"); s.add_argument("--no-open", action="store_true"); s.set_defaults(fn=cmd_up)
     s = sub.add_parser("down"); s.set_defaults(fn=cmd_down)
-    s = sub.add_parser("inbox"); s.add_argument("--json", action="store_true"); s.add_argument("--fresh", action="store_true"); s.add_argument("--source", action="append", help="one collector only (repeatable)"); s.add_argument("--metrics", action="store_true", help="weekly waiting count, Mark-minutes and median age, per project")
+    s = sub.add_parser("inbox"); s.add_argument("--json", action="store_true"); s.add_argument("--fresh", action="store_true"); s.add_argument("--source", action="append", help="one collector only (repeatable)"); s.add_argument("--metrics", action="store_true", help="weekly waiting count, minutes and median age, per project")
     s.set_defaults(fn=lambda a: sibling_module("inbox").cmd_inbox(a))
-    s = sub.add_parser("tidy"); s.add_argument("--json", action="store_true"); s.add_argument("--all", action="store_true", help="show kept items too"); s.add_argument("--only", action="append", help="worktrees, branches, servers or scratch (repeatable)"); s.add_argument("--apply", action="store_true")
+    s = sub.add_parser("tidy"); s.add_argument("--json", action="store_true"); s.add_argument("--all", action="store_true", help="show kept items too"); s.add_argument("--only", action="append", choices=("worktrees", "branches", "servers", "scratch"), help="one scanner only (repeatable)"); s.add_argument("--root", action="append", help="a folder that holds clones (default: tidy_roots in config.json)"); s.add_argument("--apply", action="store_true")
     s.set_defaults(fn=lambda a: sibling_module("tidy").cmd_tidy(a))
     s = sub.add_parser("shortcut"); s.set_defaults(fn=lambda a: print(json.dumps({"shortcut": str(write_shortcut())})))
     a = ap.parse_args(argv)

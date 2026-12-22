@@ -1,13 +1,16 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
 import sys
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_sw import Env, write  # noqa: E402
+from test_sw import Env, quiet, write  # noqa: E402
 import sw  # noqa: E402
 import tidy  # noqa: E402
 
@@ -17,8 +20,13 @@ def git(cwd, *args):
 
 
 def old(path, days=10):
+    """Make a folder, or a worktree with git's record of its last commit, look untouched for so many days."""
     t = time.time() - days * 86400
     os.utime(path, (t, t))
+    if (Path(path) / ".git").is_file():
+        gd = Path(git(path, "rev-parse", "--absolute-git-dir"))
+        for f in (gd / "HEAD", gd / "logs" / "HEAD"):
+            os.utime(f, (t, t))
 
 
 class Tidy(unittest.TestCase):
@@ -88,9 +96,10 @@ class Tidy(unittest.TestCase):
         procs = {100: {"pid": 100, "name": "python.exe", "start": "2026-11-01T00:00:00", "cmd": "comfy"},
                  200: {"pid": 200, "name": "python.exe", "start": "2026-11-01T00:00:00", "cmd": "python -m http.server 8765"}}
         write(self.d / "steer" / "server.json", json.dumps({"pid": 999999, "port": 47630}))
+        write(self.d / "steer" / "config.json", json.dumps({"tidy_keep_ports": [8199]}))
         got = self.by_path(tidy.scan_servers(tidy.config(), netstat=netstat, procs=procs))
         self.assertEqual(got["port 8199"]["verdict"], "keep")
-        self.assertEqual(got["port 8765"]["verdict"], "ask")  # a server not left by this chain waits on Mark
+        self.assertEqual(got["port 8765"]["verdict"], "ask")  # a server not left by this chain waits for a yes
         self.assertEqual(got["port 8765"]["pid"], 200)
         self.assertNotIn("port 9999", got)  # not python or node
         stale = got["steerwright server.json"]
@@ -101,10 +110,89 @@ class Tidy(unittest.TestCase):
         (t / "old-session").mkdir(parents=True); old(t / "old-session")
         (t / "new-session").mkdir(parents=True)
         got = self.by_path(tidy.scan_scratch(tidy.config()))
-        self.assertEqual(got["slug"]["verdict"], "safe")  # one row per project slug
-        self.assertEqual([Path(f).name for f in got["slug"]["folders"]], ["old-session"])
+        self.assertEqual(got["claude"]["verdict"], "safe")  # one row for the whole temp folder
+        self.assertEqual([Path(f).name for f in got["claude"]["folders"]], ["old-session"])
 
-    def test_apply_needs_marks_yes(self):
+    def test_scratch_with_a_fresh_file_deep_inside_is_in_use(self):
+        t = self.d / "nowhere" / "claude" / "slug"
+        for name in ("idle", "idle2", "busy"):
+            write(t / name / "scratchpad" / "deep" / "a.txt", "x")
+            for p in (t / name / "scratchpad" / "deep" / "a.txt", t / name / "scratchpad" / "deep", t / name / "scratchpad", t / name):
+                old(p)
+        old(t / "busy" / "scratchpad" / "deep" / "a.txt", 1)  # the folder itself still looks ten days old
+        write(self.d / "steer" / "config.json", json.dumps({"tidy_apply_ok": True}))
+        out = tidy.scan(only=["scratch"])
+        self.assertEqual([Path(f).name for f in out["items"][0]["folders"]], ["idle", "idle2"])
+        self.assertEqual((out["counts"]["safe"], out["removes"]), (1, 2))  # one row, two folders
+        self.assertIn("2 session folders, 0.0 MB", out["items"][0]["title"])
+        self.assertIn("1 safe (--apply would remove 2)", quiet(["tidy", "--only", "scratch"]))
+        tidy.apply(only=["scratch"])
+        self.assertEqual([p.name for p in t.iterdir()], ["busy"])
+
+    def test_a_commit_deep_in_a_worktree_keeps_it(self):
+        wt = self.root / "proj-done"
+        write(wt / "sub" / "c.txt", "c\n")
+        git(wt, "add", "-A"); git(wt, "commit", "-q", "-m", "c"); git(wt, "push", "-q", "origin", "HEAD:main"); git(self.repo, "fetch", "-q")
+        t = time.time() - 10 * 86400
+        os.utime(wt, (t, t))  # clean, merged, and the folder looks old, but the commit is seconds old
+        got = self.by_path(tidy.scan_worktrees(tidy.config()))["proj-done"]
+        self.assertEqual((got["verdict"], "young" in got["why"]), ("keep", True), got)
+
+    def gone_branch(self, name):
+        """A branch with its own commit whose remote branch was deleted, as after a squash merge. Returns its commit."""
+        git(self.repo, "checkout", "-q", "-b", name)
+        write(self.repo / (name + ".txt"), "x\n")
+        git(self.repo, "add", "-A"); git(self.repo, "commit", "-q", "-m", name); git(self.repo, "push", "-q", "-u", "origin", name)
+        sha = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "push", "-q", "origin", "--delete", name); git(self.repo, "checkout", "-q", "main")
+        return sha
+
+    def test_commits_after_the_merged_pr_are_not_leftovers(self):
+        first, reused = self.gone_branch("squashed"), self.gone_branch("reused")
+        git(self.repo, "checkout", "-q", "reused")
+        write(self.repo / "later.txt", "never pushed\n")
+        git(self.repo, "add", "-A"); git(self.repo, "commit", "-q", "-m", "later"); git(self.repo, "checkout", "-q", "main")
+        with unittest.mock.patch.object(tidy, "merged_heads", lambda cwd, b: {"squashed": [first], "reused": [reused]}.get(b, [])):
+            got = {i["branch"]: i["verdict"] for i in tidy.scan_branches(tidy.config())}
+            self.assertEqual((got["squashed"], got["reused"]), ("safe", "ask"))
+            tidy.apply(only=["branches"])
+        self.assertEqual(git(self.repo, "branch", "--format=%(refname:short)").split().count("reused"), 1)
+        self.assertNotIn("squashed", git(self.repo, "branch"))
+
+    def test_a_branch_that_moved_since_the_scan_is_left_alone(self):
+        sha = self.gone_branch("squashed")
+        with unittest.mock.patch.object(tidy, "merged_heads", lambda cwd, b: [sha]):
+            row = next(i for i in tidy.scan_branches(tidy.config()) if i["branch"] == "squashed")
+        git(self.repo, "branch", "-f", "squashed", git(self.repo, "commit-tree", "-p", sha, "-m", "more", sha + "^{tree}"))
+        self.assertEqual(tidy.apply_one(row, tidy.config()), (False, "new commits since the scan"))
+        git(self.repo, "branch", "-D", "squashed")
+        self.assertEqual(tidy.apply_one(row, tidy.config()), (True, "branch already gone"))  # done, not a refusal
+
+    def test_two_applies_never_overlap(self):
+        lock = self.d / "steer" / "tidy.lock"
+        write(lock, str(os.getpid()))
+        with self.assertRaises(SystemExit):
+            tidy.apply(only=["branches"])
+        self.assertIn("merged-branch", git(self.repo, "branch"))
+        write(lock, "999999")  # left by a killed apply
+        tidy.apply(only=["branches"])
+        self.assertNotIn("merged-branch", git(self.repo, "branch"))
+        self.assertFalse(lock.exists())
+
+    def test_roots_from_the_command_line_or_a_note(self):
+        write(self.d / "steer" / "config.json", "{}")
+        self.assertIn("--root DIR", tidy.scan(only=["branches"])["notes"][0])
+        self.assertIn("merged-branch", quiet(["tidy", "--only", "branches", "--root", str(self.root)]))
+
+    def test_an_unknown_scanner_is_refused(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            quiet(["tidy", "--only", "worktree"])
+
+    def test_servers_are_only_read_on_windows(self):
+        with unittest.mock.patch.object(tidy.os, "name", "posix"), self.assertRaisesRegex(RuntimeError, "Windows"):
+            tidy.scan_servers({"keep_ports": []})
+
+    def test_apply_needs_a_yes(self):
         import argparse
         a = argparse.Namespace(apply=True, only=None, json=False, all=False)
         with self.assertRaises(SystemExit):

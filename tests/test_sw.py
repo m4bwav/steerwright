@@ -119,24 +119,24 @@ class Commands(unittest.TestCase):
     def test_rename_keeps_alias(self):
         with Env() as d:
             data = sw.load()
-            data["projects"]["tiny-colony"] = sw.new_project("Tiny Colony", [str(d / "sdb")])
+            data["projects"]["little-town"] = sw.new_project("Little Town", [str(d / "town")])
             sw.save(data)
-            quiet(["rename", "Tiny Colony", "SpaceDeckBuilder2"])
+            quiet(["rename", "Little Town", "Deck Builder"])
             data = sw.load()
-            self.assertEqual(list(data["projects"]), ["spacedeckbuilder2"])
-            p = data["projects"]["spacedeckbuilder2"]
-            self.assertIn("Tiny Colony", p["sources"]["askwright"])
+            self.assertEqual(list(data["projects"]), ["deck-builder"])
+            p = data["projects"]["deck-builder"]
+            self.assertIn("Little Town", p["sources"]["askwright"])
             self.assertEqual(p["history"][-1]["event"], "renamed")
 
     def test_park_lot_page(self):
         with Env() as d:
             data = sw.load()
-            data["projects"]["crash"] = sw.new_project("Crash Site", [str(d / "c")], "film")
+            data["projects"]["crash"] = sw.new_project("Harbour Film", [str(d / "c")], "film")
             sw.save(data)
-            quiet(["park", "Crash Site", "--lot", "Video projects", "--note", "best cut h"])
+            quiet(["park", "Harbour Film", "--lot", "Video projects", "--note", "best cut h"])
             data = sw.load()
             self.assertEqual(data["projects"]["crash"]["status"], "parked")
-            self.assertNotIn("Crash Site", sw.main_page(data))
+            self.assertNotIn("Harbour Film", sw.main_page(data))
             html = sw.parking_page(data)
             self.assertIn("Video projects (1)", html)
             self.assertIn("best cut h", html)
@@ -158,10 +158,10 @@ class Commands(unittest.TestCase):
             self.assertEqual(sw.load()["projects"]["proj"]["status"], "active")
             sw.write_json(sets[0] / "answers.json", {"answers": {
                 "decision": {"choice": "table", "state": "answered", "note": ""},
-                "wake": {"text": "2027-01-15; when Arvum ships", "state": "answered"}}})
+                "wake": {"text": "2027-01-15; when the demo ships", "state": "answered"}}})
             quiet(["apply-review", "proj"])
             p = sw.load()["projects"]["proj"]
-            self.assertEqual((p["status"], p["revisit"], p["wake"]), ("tabled", "2027-01-15", "when Arvum ships"))
+            self.assertEqual((p["status"], p["revisit"], p["wake"]), ("tabled", "2027-01-15", "when the demo ships"))
             self.assertTrue((sets[0] / "applied.json").exists())
             quiet(["activate", "proj"])
             quiet(["apply-review"])  # already applied: no change

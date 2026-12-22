@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# decision pages with answers, and other run-time state of one computer
+ask/
+ai-docs/ask/
+ai-docs/inbox/

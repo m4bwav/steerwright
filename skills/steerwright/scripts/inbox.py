@@ -1,8 +1,10 @@
-"""steerwright inbox: everything waiting on Mark, read from the owning tools' state. Stdlib only.
+"""steerwright inbox: everything waiting on the user, read from the owning tools' state. Stdlib only.
 
 Each collector returns normalised items and fails soft: an error becomes a note, never a crash.
 Read-only: it calls other plugins' read commands (ask.py sweep, evergreen.py audit, gh search) and reads
 their files, and never writes their state. Results are cached in <steerwright home>/inbox-cache.json.
+Personal settings come from config.json: `owner` (the name other tools write for the user), `github_user`
+(default: whoever `gh` is signed in as) and `inbox_backlogs` (folders of markdown to-do files; default none).
 """
 import hashlib
 import json
@@ -20,20 +22,21 @@ import sw
 CACHE_SECONDS = 15 * 60
 AGED_DAYS = 14
 SIZE_MINUTES = {"S": 2, "M": 10, "L": 30}
-DEFAULT_BACKLOGS = [r"D:\m4bwa\Claude\Projects\Ai\plugin-backlog", r"D:\m4bwa\Claude\Projects\Ai\package-backlog",
-                    r"D:\m4bwa\Claude\Projects\Ai\server-backlog"]
+SELF = ("owner", "user", "you", "me")  # how a HANDOFF heading or a backlog tag names the user without a name
 
 
 def run(cmd, timeout=60):
     """Run a read-only command and return stdout; raises on failure. Tests replace this."""
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, **sw.NO_WINDOW)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout or "exit %d" % r.returncode).strip()[:200])
     return r.stdout
 
 
-def config():
-    return sw.read_json(sw.home() / "config.json", {}) or {}
+def is_me(name):
+    """Whether a name in another tool's file means the user. With no `owner` in config.json every name counts."""
+    me = sw.owner().lower()
+    return not me or re.sub(r"^the\s+", "", name.strip().lower()) in (me, *SELF)
 
 
 def item_id(source, key):
@@ -64,9 +67,10 @@ def make(source, key, title, kind, action, minutes, age=None, link=None, path=No
 
 def c_prs():
     seen, out = set(), []
-    queries = [["gh", "search", "prs", "--assignee", "m4bwav", "--state", "open"],
-               ["gh", "search", "prs", "--label", "needs-review", "--owner", "m4bwav", "--state", "open"],
-               ["gh", "search", "prs", "--review-requested", "m4bwav", "--state", "open"]]  # a label search with no owner returns strangers' PRs
+    me = sw.config().get("github_user") or "@me"
+    queries = [["gh", "search", "prs", "--assignee", me, "--state", "open"],
+               ["gh", "search", "prs", "--label", "needs-review", "--owner", me, "--state", "open"],
+               ["gh", "search", "prs", "--review-requested", me, "--state", "open"]]  # a label search with no owner returns strangers' PRs
     for q in queries:
         rows = json.loads(run(q + ["--json", "repository,number,title,url,createdAt", "--limit", "100"]) or "[]")
         for r in rows:
@@ -99,10 +103,15 @@ def c_ask():
 def c_ask_unanswered():
     out = []
     for path, q, a in sw.askwright_sets():
-        if a or (Path(path) / "consumed.json").exists():
+        if any((Path(path) / f).exists() for f in ("consumed.json", "applied.json", "superseded.json")):
             continue
-        n = len(q.get("questions") or [])
-        out.append(make("ask-unanswered", path, q.get("title") or Path(path).name, "answer",
+        if any(u.get("kind") == "dismissed" for u in sw.read_jsonl(Path(path) / "uses.jsonl")):
+            continue
+        n = len(sw.open_questions(q, a))
+        if not n:
+            continue
+        rest = " (%d of %d still open)" % (n, len(q.get("questions") or [])) if a else ""
+        out.append(make("ask-unanswered", path, (q.get("title") or Path(path).name) + rest, "answer",
                         "answer the askwright set", max(3, min(10, n)), mtime_days(Path(path) / "questions.json"),
                         path=path, project_hint={"path": path, "ask": sw.set_project_name(q)}))
     return out
@@ -114,23 +123,32 @@ def c_grind():
         f = Path(st) / "WAITING.md"
         if not f.exists():
             continue
+        nameless = 0
         for line in f.read_text(encoding="utf-8").splitlines():
-            m = re.match(r"-\s*Mark:\s*(.+)", line.strip())
-            if not m:
+            m = re.match(r"-\s*([^:]{1,60}):\s*(.+)", line.strip())
+            if m and m.group(1).lower() == "anyone":  # grindwright's word for "no person recorded"
+                nameless += 1
+            if not m or m.group(1).lower() == "anyone" or not is_me(m.group(1)):
                 continue
-            text = m.group(1)
+            text = m.group(2) if sw.owner() else m.group(0)[1:].strip()
             ask = re.search(r"askwright set, (.+?); unblocks", text)
             out.append(make("grind", st + "|" + text, text.split(", answers on")[0], "decision",
                             "answer it where the line says", 5, mtime_days(f), path=f,
                             project_hint={"path": st, "ask_set": ask.group(1) if ask else None}))
+        if nameless and not sw.owner():  # one row: a ledger can hold hundreds of them
+            out.append(make("grind", st + "|anyone", "%d grind items wait on somebody, no name given" % nameless, "decision",
+                            "open the file: answer them, or record who each waits for", 5, mtime_days(f), path=f, project_hint={"path": st}))
     return out
 
 
 def handoff_bullets(text):
-    m = re.search(r"^##\s+Waiting on Mark\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
-    if not m:
-        return []
-    return [b.strip()[2:].strip() for b in m.group(1).splitlines() if re.match(r"\s*[-*]\s+\S", b)]
+    """Bullets under "## Waiting on <the user>"; the heading may go on: "## Waiting on Sam (asked 2026-12-05)"."""
+    out = []
+    for m in re.finditer(r"^##\s+Waiting on ([^\n]+)$(.*?)(?=^##\s|\Z)", text, re.M | re.S | re.I):
+        who = re.split(r"\s*[(:;]|\s-\s", m.group(1).strip())[0]
+        if any(is_me(n) for n in re.split(r"\s*(?:[,&/]|\band\b|\bor\b)\s*", who) if n):
+            out += [b.strip()[2:].strip() for b in m.group(2).splitlines() if re.match(r"\s*[-*]\s+\S", b)]
+    return out
 
 
 def c_handoff():
@@ -155,16 +173,17 @@ def c_handoff():
 
 def c_backlog():
     out = []
-    for root in config().get("inbox_backlogs") or DEFAULT_BACKLOGS:
+    for root in sw.config().get("inbox_backlogs") or []:
         for f in sorted(Path(root).glob("*.md")):
             for line in f.read_text(encoding="utf-8").splitlines():
-                if not line.lstrip().startswith("- [ ]") or "#needs-mark" not in line:
+                tag = re.search(r"#needs-([\w-]+)", line)
+                if not line.lstrip().startswith("- [ ]") or not tag or not is_me(tag.group(1)):
                     continue
                 size = re.search(r"#([SML])\b", line)
                 text = re.sub(r"#\S+", "", line.split("- [ ]", 1)[1]).strip()
                 pub = re.search(r"\b(publish|npm|nuget|openupm|deploy)\b", text, re.I)
                 out.append(make("backlog", str(f) + "|" + text, text, "go-ahead" if pub else "decision",
-                                "decide, then tick it or drop #needs-mark", SIZE_MINUTES[size.group(1)] if size else 10,
+                                "decide, then tick it or drop #needs-" + tag.group(1), SIZE_MINUTES[size.group(1)] if size else 10,
                                 mtime_days(f), path=f, project_hint={"path": root}))
     return out
 
@@ -173,7 +192,7 @@ def c_chains():
     out = []
     for ledger, data, _info in sw.chain_ledgers():
         for ch in data.get("chains") or []:
-            if ch.get("state") in (None, "finished", "running"):
+            if ch.get("state") in (None, "finished", "done", "running", "ready", "ledger"):  # over, or a manager's to start
                 continue
             hist = ch.get("history") or []
             out.append(make("chain", ledger + "|" + ch.get("name", ""), "chain %s %s" % (ch.get("name", "?"), ch["state"]),
@@ -193,7 +212,7 @@ def c_evergreen():
     if not n:
         return []
     return [make("evergreen", "stale", "%d evergreen units due for refresh" % n, "agent-work",
-                 "run evergreen-refresh in a session (no Mark time)", 0)]
+                 "run evergreen-refresh in a session (none of your time)", 0)]
 
 
 COLLECTORS = {"prs": c_prs, "ask": c_ask, "ask-unanswered": c_ask_unanswered, "grind": c_grind,
@@ -288,7 +307,7 @@ def record_history(out):
 
 
 def metrics(out, weeks=12, project=None):
-    """Weekly series: decisions waiting, Mark-minutes queued and median age at each week's last snapshot.
+    """Weekly series: decisions waiting, minutes of the user's time queued and median age at each week's last snapshot.
     Weeks with no snapshot are backfilled from today's items' ages (items still open then; a lower bound)."""
     hist = {}
     for r in sw.read_jsonl(sw.home() / "inbox-history.jsonl"):
@@ -324,7 +343,7 @@ def per_project(out):
 def review_summary(key, aged_days=None):
     """Text block for a project's weekly review: its waiting items, all projects' counts, and the last tidy dry run.
     Reads the inbox (cached) and the tidy summary file only; asks nothing new."""
-    aged_days = aged_days or config().get("inbox_aged_days") or AGED_DAYS
+    aged_days = aged_days or sw.config().get("inbox_aged_days") or AGED_DAYS
     lines = []
     try:
         c = collect()
@@ -345,14 +364,22 @@ def review_summary(key, aged_days=None):
     t = sw.read_json(sw.home() / "tidy-summary.json", None)
     if t:
         n = t.get("counts") or {}
-        lines.append("Leftovers (tidy dry run %s): %d safe to remove, %d need you, %d kept" % (
-            (t.get("generated") or "")[:10], n.get("safe", 0), n.get("ask", 0), n.get("keep", 0)))
+        more = " (%d folders and branches)" % t["removes"] if t.get("removes", 0) > n.get("safe", 0) else ""
+        lines.append("Leftovers (tidy dry run %s): %d safe to remove%s, %d need you, %d kept" % (
+            (t.get("generated") or "")[:10], n.get("safe", 0), more, n.get("ask", 0), n.get("keep", 0)))
     else:
         lines.append("Leftovers: no tidy dry run yet (sw.py tidy)")
     return {"type": "text", "text": "Waiting on you and leftovers:\n- " + "\n- ".join(lines)}
 
 
+def dash(v):
+    return "-" if v is None else v
+
+
 def cmd_inbox(a):
+    wrong = [s for s in a.source or [] if s not in COLLECTORS]
+    if wrong:
+        raise SystemExit("no inbox source %s; the sources are %s" % (", ".join(wrong), ", ".join(COLLECTORS)))
     out = collect(only=a.source, fresh=a.fresh)
     if getattr(a, "metrics", False):
         m = {"weeks": metrics(out), "projects": dict(per_project(out))}
@@ -360,14 +387,14 @@ def cmd_inbox(a):
             print(json.dumps(m, indent=1, ensure_ascii=False))
             return
         for w in m["weeks"]:
-            print("%s  %4d waiting  %5d min  median %s d  (%s)" % (w["week"], w["count"], w["minutes"], w["median_age"], w["source"]))
+            print("%s  %4d waiting  %5d min  median %s d  (%s)" % (w["week"], w["count"], w["minutes"], dash(w["median_age"]), w["source"]))
         for k, v in m["projects"].items():
-            print("  %-28s %4d  %5d min  median %s d" % (k[:28], v["count"], v["minutes"], v["median_age"]))
+            print("  %-28s %4d  %5d min  median %s d" % (k[:28], v["count"], v["minutes"], dash(v["median_age"])))
         return
     if a.json:
         print(json.dumps(out, indent=1, ensure_ascii=False))
         return
-    print("%d waiting, about %d Mark-minutes%s" % (out["count"], out["minutes"], " (cached)" if out.get("cached") else ""))
+    print("%d waiting, about %d minutes of your time%s" % (out["count"], out["minutes"], " (cached)" if out.get("cached") else ""))
     for i in out["items"]:
         age = "%5.1fd" % i["age_days"] if i["age_days"] is not None else "    ?"
         print("%s  %-14s %-22s %s" % (age, i["source"], (i["project"] or "-")[:22], i["title"][:90]))
@@ -419,7 +446,7 @@ def load_section(out, names):
     back = sum(1 for w in m if w["source"] == "backfill")
     charts = ("<div class='charts'>"
               + sw.svg_bars([w["count"] for w in m], labels, title="Decisions waiting on you, per week")
-              + sw.svg_lines([("Mark-minutes", [w["minutes"] for w in m])], labels, title="Mark-minutes queued")
+              + sw.svg_lines([("minutes", [w["minutes"] for w in m])], labels, title="Minutes of your time queued")
               + sw.svg_lines([("median age", [w["median_age"] or 0 for w in m])], labels, title="Median age of waiting items (days)")
               + "</div>")
     rows = "".join(f"<tr><td>{esc(names.get(k, 'no project' if k == '-' else k))}</td><td>{v['count']}</td><td>{v['minutes']}</td>"
@@ -427,7 +454,7 @@ def load_section(out, names):
     return (f"<details><summary>Age and load per week and per project</summary>{charts}"
             f"<p class='mut'>{back} of {len(m)} weeks are backfilled from today's ages, so items cleared since are missing there; "
             f"the rest are daily snapshots in inbox-history.jsonl.</p>"
-            f"<table><tr><th>Project</th><th>Waiting</th><th>Mark-minutes</th><th>Median age (d)</th></tr>{rows}</table></details>")
+            f"<table><tr><th>Project</th><th>Waiting</th><th>Your minutes</th><th>Median age (d)</th></tr>{rows}</table></details>")
 
 
 def inbox_page(data, q):
@@ -487,7 +514,7 @@ def inbox_page(data, q):
     body = (style + f"<div class='top'><h1>steerwright</h1><span>{sw.today()}</span><span>{sw.sibling_links()}</span></div>"
             + sw.tabs("inbox", data)
             + f"<div class='tiles'><div class='tile'><b>{out['count']}</b><span>waiting</span></div>"
-              f"<div class='tile'><b>{out['minutes']}</b><span>Mark-minutes</span></div>"
+              f"<div class='tile'><b>{out['minutes']}</b><span>your minutes</span></div>"
               f"<div class='tile'><b>{len(quick_items)}</b><span>under {QUICK_MINUTES} min</span></div></div>"
             + f"<p class='mut'>Built {esc(out['generated'])}{' (cached)' if out.get('cached') else ''}. "
               f"<a href='{esc(link(fresh='1'))}'>refresh</a> &middot; <a href='{esc(link(quick='' if quick else '1'))}'>"
