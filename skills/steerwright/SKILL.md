@@ -48,6 +48,8 @@ A dry run deletes and stops nothing. `safe`: merged and clean, an empty folder, 
 
 `--apply` removes only the `safe` items: it scans again, rechecks each just before the step, uses `git worktree remove` without `--force`, never touches a remote or a server, and logs an undo note per step in `~/.steerwright/tidy-log.jsonl`. It is off until the user has seen a dry run and said yes; then set `"tidy_apply_ok": true`. One run at a time (`tidy.lock`).
 
+On Windows, Git before 2.54 follows a junction (`mklink /J`, a linked `node_modules` for example) when it removes a worktree, and deletes the files of the real folder. So `--apply` takes every link out of the worktree first: the link only, never what it leads to. A link that cannot be taken out keeps the worktree and is named in the result. When Git then refuses, the links go back. If the run is cut off in between, they are in `<worktree>-links-<random>` beside the worktree. Not covered: a link that a running program makes while the removal runs, so stop dev servers and installs in old worktrees first. The undo note brings back the branch and the worktree, not ignored files or links.
+
 ## Weekly review
 
 Only when the user asks. For each active project, quietest first when over the WIP limit:

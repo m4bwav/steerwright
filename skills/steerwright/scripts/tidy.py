@@ -6,15 +6,18 @@ Verdicts:
   ask   might be leftover, but only the user can say (unmerged files, a server this tool did not start)
   keep  in use or holding work (uncommitted changes, unmerged commits, young, a known keeper)
 Servers are found by PID through quirkwright's `qw.py pid`, never by image name, and apply never stops one.
-Apply never touches a remote, never uses --force on a worktree, and logs every step with its undo note.
+Apply never touches a remote, never uses --force on a worktree, and logs every step with its undo note. On Windows it
+takes the links out of a worktree first: Git before 2.54 deletes the files a junction leads to.
 Where to look comes from `tidy_roots` in config.json or --root: the folders that hold the clones.
 """
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -22,6 +25,7 @@ import sw
 
 DEFAULT_KEEP_PORTS = [sw.DEFAULT_PORT, 47631]  # steerwright's and askwright's own
 WT_RX = re.compile(r"(^|[-_])wt($|[-_])", re.I)
+JUNCTION = 0xA0000003  # reparse tag; os.path.isjunction needs Python 3.12
 JUNK_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 
 
@@ -364,6 +368,91 @@ def only_junk(d):
     return not any(f.is_file() and not JUNK_DIRS & set(f.relative_to(d).parts) for f in d.rglob("*"))
 
 
+def long_path(path):
+    """The form Windows takes for paths over 260 characters, as in a deep node_modules."""
+    path = os.path.abspath(path)
+    if os.name != "nt" or path.startswith("\\\\?\\"):
+        return path
+    return "\\\\?\\UNC" + path[1:] if path.startswith("\\\\") else "\\\\?\\" + path
+
+
+def links_in(tree):
+    """Every junction and symbolic link in a folder, without looking behind them. OSError if a folder is unreadable."""
+    found, stack = [], [long_path(tree)]
+    while stack:
+        with os.scandir(stack.pop()) as rows:
+            for e in rows:
+                st = e.stat(follow_symlinks=False)
+                if stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) == JUNCTION:
+                    found.append(e.path)
+                elif stat.S_ISDIR(st.st_mode):
+                    stack.append(e.path)
+    return found
+
+
+def put_back(hold, links):
+    """Move links from the holding folder to their old places. Returns a note for the reason the worktree stays."""
+    back, left = 0, []
+    for n, link in enumerate(links):
+        held = os.path.join(hold, str(n))
+        try:
+            if os.path.isdir(os.path.dirname(link)):
+                os.rename(held, link)
+                back += 1
+            else:
+                os.unlink(held)  # Git deleted the folder it was in; unlink never touches what a link leads to
+        except OSError:
+            left.append(link)
+    if left:
+        return "; %d link(s) could not go back and are in %s" % (len(left), hold)
+    os.rmdir(hold)
+    return "; its links are in place again, so never use --force: Git would delete the files they lead to" if back else ""
+
+
+def remove_tree(repo, path):
+    """`git worktree remove`, never forced. Returns (removed, what to add to the log).
+
+    Git for Windows before 2.54 goes through a junction and deletes the files of the real folder, without --force
+    when the junction is in an ignored folder (git-for-windows/git pull request 6151). So the links are first moved
+    to a folder beside the worktree, and moved back when Git refuses. A link made while this runs is not seen.
+    No time limit on the removal: links must not go back while a Git that ran out of time still deletes.
+    """
+    root = long_path(path)
+    try:
+        links = links_in(path) if os.name == "nt" else []
+    except OSError as e:
+        return False, "cannot look for links in it, left alone: %s" % e
+    if any(map(os.path.islink, links)):  # a tracked symbolic link stays: Git deletes only the link, and misses it if gone
+        tracked = set(git(path, "ls-files", "-z")[1].split("\0"))
+        links = [x for x in links if not (os.path.islink(x) and x[len(root) + 1:].replace("\\", "/") in tracked)]
+    if not links:
+        return git(repo, "worktree", "remove", path, timeout=None)[0] == 0, ""
+    # Ask before a link is touched: without its links a worktree that Git refuses can look clean.
+    code, dirty = git(path, "status", "--porcelain", "--ignore-submodules=none")
+    if code != 0 or dirty:
+        return False, "changed since the scan (dirty or unreadable); left alone"
+    if os.path.exists(os.path.join(git(path, "rev-parse", "--absolute-git-dir")[1], "locked")):
+        return False, "locked (git worktree unlock); left alone"
+    try:
+        hold = tempfile.mkdtemp(prefix=os.path.basename(root) + "-links-", dir=os.path.dirname(os.path.abspath(path)))
+    except OSError as e:
+        return False, "its links cannot be taken out, left alone: %s" % e
+    for n, link in enumerate(links):
+        try:
+            os.rename(link, os.path.join(hold, str(n)))
+        except OSError as e:
+            return False, "the link %s cannot be taken out (%s), left alone%s" % (link[len(root) + 1:], e.strerror, put_back(hold, links[:n]))
+    if git(repo, "worktree", "remove", path, timeout=None)[0] != 0:
+        return False, "git worktree remove refused" + put_back(hold, links)
+    try:
+        for n in range(len(links)):
+            os.unlink(os.path.join(hold, str(n)))
+        os.rmdir(hold)
+    except OSError as e:
+        return True, "; its links are left in %s (%s)" % (hold, e.strerror)
+    return True, ""
+
+
 def delete_branch(i):
     """Delete a branch whose commits the scan found elsewhere, unless it moved since. Gone already counts as done."""
     code, sha = git(i["repo"], "rev-parse", "--verify", "--quiet", "refs/heads/" + i["branch"])
@@ -379,20 +468,20 @@ def apply_one(i, cfg):
     """Carry out one safe item after rechecking it. Returns (ok, what happened)."""
     k, p = i["kind"], Path(i["path"]) if i.get("path") else None
     if k == "worktree":
-        repo = i["repo"]
+        repo, note = i["repo"], ""
         if p.exists():
             code, dirty = git(p, "status", "--porcelain")
             if code != 0 or dirty:
                 return False, "changed since the scan (dirty or unreadable); left alone"
-            code, _ = git(repo, "worktree", "remove", str(p))  # no --force: git refuses dirty or locked trees
-            if code != 0:
-                return False, "git worktree remove refused"
+            ok, note = remove_tree(repo, str(p))  # no --force: git refuses dirty or locked trees
+            if not ok:
+                return False, note or "git worktree remove refused"
         else:
             git(repo, "worktree", "prune")
         if i.get("branch"):
             ok, what = delete_branch(i)
-            return True, "worktree removed; " + (what if ok else "branch kept (%s)" % what)
-        return True, "worktree removed"
+            return True, "worktree removed; " + (what if ok else "branch kept (%s)" % what) + note
+        return True, "worktree removed" + note
     if k == "branch":
         return delete_branch(i)
     if k == "folder":
