@@ -142,12 +142,13 @@ def c_grind():
 
 
 def handoff_bullets(text):
-    """Bullets under "## Waiting on <the user>"; the heading may go on: "## Waiting on Sam (asked 2026-12-05)"."""
+    """Bullets and numbered lines under "## Waiting on <the user>", "Waits on", "Waiting for" or "Open, needs <the user>"; the
+    heading may go on: "## Waiting on Sam (asked 2026-12-05)"."""
     out = []
-    for m in re.finditer(r"^##\s+Waiting on ([^\n]+)$(.*?)(?=^##\s|\Z)", text, re.M | re.S | re.I):
+    for m in re.finditer(r"^##[ \t]+(?:[^\n]*?\b)?(?:wait(?:ing|s) (?:on|for)|needs) ([^\n]+)$(.*?)(?=^##\s|\Z)", text, re.M | re.S | re.I):
         who = re.split(r"\s*[(:;]|\s-\s", m.group(1).strip())[0]
         if any(is_me(n) for n in re.split(r"\s*(?:[,&/]|\band\b|\bor\b)\s*", who) if n):
-            out += [b.strip()[2:].strip() for b in m.group(2).splitlines() if re.match(r"\s*[-*]\s+\S", b)]
+            out += [b.group(1).strip() for b in re.finditer(r"(?m)^[ \t]*(?:[-*]|\d+[.)])[ \t]+(\S.*)$", m.group(2))]
     return out
 
 

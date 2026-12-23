@@ -40,7 +40,7 @@ Ask the user for their name, GitHub login and project folders, and write `~/.ste
 
 ## Inbox
 
-Read-only. It gathers pull requests, askwright sets with open questions or unused answers, grindwright WAITING.md, "Waiting on ..." bullets in HANDOFF.md, `#needs-...` backlog lines, stopped chains and due evergreen units, oldest first, by project. Cached for 15 minutes; a source that fails leaves a note instead of stopping the rest. The page `/inbox` adds filters, a lane for what takes under two minutes, a link to each thing, and buttons that *copy* the askwright command that clears it. `--metrics` counts decisions waiting per week, minutes queued and median age; weeks before the first snapshot are a lower bound.
+Read-only. It gathers pull requests, askwright sets with open questions or unused answers, grindwright WAITING.md, lists under "Waiting on ...", "Waits on ..." or "needs ..." in HANDOFF.md, `#needs-...` backlog lines, stopped chains and due evergreen units, oldest first, by project. Cached for 15 minutes; a source that fails leaves a note instead of stopping the rest. The page `/inbox` adds filters, a lane for what takes under two minutes, a link to each thing, and buttons that *copy* the askwright command that clears it. `--metrics` counts decisions waiting per week, minutes queued and median age; weeks before the first snapshot are a lower bound.
 
 ## Tidy
 
