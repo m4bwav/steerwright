@@ -4,6 +4,10 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
+### C-20261223-1 · 2026-12-23 · the inbox reads numbered lists and more headings (0.13.3)
+- because: it read only bullets under "## Waiting on NAME". Numbered lists, and lists under "Waits on", "Waiting for" or "Open, needs", were skipped without a word: on one registry nothing was read from 8 of the 12 handoff files that had something waiting
+- files: scripts/inbox.py (`handoff_bullets`), SKILL.md (sources of the inbox), tests/test_inbox.py
+
 ### C-20261222-9 · 2026-12-22 · eval checks name the call they mean
 - because: 6 checks used the key `match`, which no runner reads, so any call of the tool passed; 3 said `absent`, so a prompt that must leave the skill alone was asked to call it. No version change.
 - files: evals/evals.json

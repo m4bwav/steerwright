@@ -55,8 +55,12 @@ class Inbox(unittest.TestCase):
 
     def test_heading_may_say_more_than_the_name(self):
         for head, n in (("Waiting on Sam", 1), ("Waiting on Sam (asked 2026-12-05)", 1), ("Waiting on the owner", 1), ("waiting on you:", 1),
-                        ("Waiting on Alex and Sam", 1), ("Waiting on Alex", 0), ("Waiting on Samantha", 0), ("Done", 0)):
+                        ("Waiting on Alex and Sam", 1), ("Waiting on Alex", 0), ("Waiting on Samantha", 0), ("Done", 0),
+                        ("Waits on Sam", 1), ("Waiting for Sam", 1), ("Open, needs Sam", 1), ("What waits on Sam (as of 2026-11-18)", 1), ("Waits on the owner", 1),
+                        ("Loops waiting on the listener", 0), ("Key facts a builder needs", 0), ("Installs that needed care", 0)):
             self.assertEqual(len(inbox.handoff_bullets("# h\n\n## %s\n\n- pick one\n\n## Next\n- x\n" % head)), n, head)
+        numbered = "## Waiting on Sam\n\n1. **Retire it?** Guess: yes.\n2) Pick a plan\n   - and a date\nplain text\n\n## Next\n3. not mine\n"
+        self.assertEqual(inbox.handoff_bullets(numbered), ["**Retire it?** Guess: yes.", "Pick a plan", "and a date"])
         self.config()  # no owner set: whoever is named may be the user
         self.assertEqual(len(inbox.handoff_bullets("## Waiting on Alex\n- pick one\n")), 1)
 
