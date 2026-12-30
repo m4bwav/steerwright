@@ -1,0 +1,9 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "steerwright",
+  "description": "Project management for one maker with many projects: a registry, local pages with flow charts and forecasts over askwright, chainwright and grindwright state, and weekly keep, table or abandon reviews that drive each project to an end.",
+  "author": {
+    "name": "Mark Rogers"
+  },
+  "repository": "https://github.com/m4bwav/steerwright"
+}
