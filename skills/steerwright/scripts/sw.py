@@ -55,7 +55,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.13.3"
+VERSION = "0.13.4"
 STATUSES = ("active", "parked", "tabled", "abandoned", "done")
 KINDS = ("software", "game", "film", "art", "music", "writing", "engineering", "other")
 DEFAULT_PORT = 47630
@@ -86,9 +86,16 @@ def now_iso():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def read_text(path, errors="strict"):
+    """The text of a file that another program may have saved again: with a byte order mark, or as UTF-16."""
+    raw = Path(path).read_bytes()
+    return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", errors)
+
+
 def read_json(path, default=None):
+    """For files that are only read, or that can be made again. The registry goes through load()."""
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        return json.loads(read_text(path))
     except (OSError, ValueError):
         return default
 
@@ -96,7 +103,7 @@ def read_json(path, default=None):
 def read_jsonl(path):
     out = []
     try:
-        for line in Path(path).read_text(encoding="utf-8").splitlines():
+        for line in read_text(path, "replace").split("\n"):
             line = line.strip()
             if line:
                 try:
@@ -108,12 +115,16 @@ def read_jsonl(path):
     return out
 
 
-def write_json(path, data):
+def write_text(path, text, errors="strict"):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8", errors=errors)
     os.replace(tmp, path)
+
+
+def write_json(path, data):
+    write_text(path, json.dumps(data, indent=1, ensure_ascii=False) + "\n")
 
 
 def norm(p):
@@ -175,8 +186,23 @@ def registry_path():
     return home() / "projects.json"
 
 
+class Damaged(Exception):
+    """The registry is there and cannot be used. Never an empty one instead: the next save would write it over the projects."""
+
+
 def load():
-    data = read_json(registry_path(), None) or {"steerwright": 1, "wip_limit": DEFAULT_WIP, "projects": {}}
+    path = registry_path()
+    try:
+        data = json.loads(read_text(path))
+        if not isinstance(data, dict) or not isinstance(data.get("projects", {}), dict):
+            raise ValueError("it holds no register of projects")
+        odd = [k for k, p in data.get("projects", {}).items() if not isinstance(p, dict)]
+        if odd:
+            raise ValueError(f"project {odd[0]!r} is not a record")
+    except FileNotFoundError:
+        data = {"steerwright": 1, "wip_limit": DEFAULT_WIP, "projects": {}}
+    except (OSError, ValueError) as e:
+        raise Damaged(f"cannot read {path}: {e}. Nothing was changed. Repair the file, or move it away to begin with an empty one.") from e
     data.setdefault("projects", {})
     data.setdefault("wip_limit", DEFAULT_WIP)
     data.setdefault("stall_weeks", STALL_WEEKS)
@@ -1207,6 +1233,8 @@ def render(path, query="", base=""):
 
 def _render(path, query):
     q = urllib.parse.parse_qs(query)
+    if path == "/ping":  # also with a damaged registry, or the next "up" starts a second server
+        return 200, json.dumps({"steerwright": VERSION, "pid": os.getpid()}), "application/json"
     try:
         data = load()
         if path == "/":
@@ -1217,8 +1245,6 @@ def _render(path, query):
             return 200, sibling_module("inbox").inbox_page(data, q), HTML
         if path in ("/favicon.svg", "/favicon.ico"):
             return 200, FAVICON, "image/svg+xml"
-        if path == "/ping":
-            return 200, json.dumps({"steerwright": VERSION, "pid": os.getpid()}), "application/json"
         if path.startswith("/p/"):
             key = path[3:]
             if key in data["projects"]:
@@ -1967,7 +1993,10 @@ def main(argv=None):
     s.set_defaults(fn=lambda a: sibling_module("tidy").cmd_tidy(a))
     s = sub.add_parser("shortcut"); s.set_defaults(fn=lambda a: print(json.dumps({"shortcut": str(write_shortcut())})))
     a = ap.parse_args(argv)
-    a.fn(a)
+    try:
+        a.fn(a)
+    except Damaged as e:
+        sys.exit(str(e))
 
 
 if __name__ == "__main__":

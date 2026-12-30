@@ -303,8 +303,20 @@ def record_history(out):
     """Append today's snapshot to inbox-history.jsonl; a later run the same day replaces it."""
     path = sw.home() / "inbox-history.jsonl"
     snap = snapshot(out)
-    rows = [r for r in sw.read_jsonl(path) if r.get("date") != snap["date"]] + [snap]
-    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    try:
+        old = sw.read_text(path, "surrogateescape").replace("\r\n", "\n").split("\n")
+    except FileNotFoundError:
+        old = []
+    except (OSError, UnicodeDecodeError):  # locked, or a UTF-16 file cut off: a day without a snapshot is better than a new file over the history
+        return
+
+    def today(line):
+        try:
+            return json.loads(line).get("date") == snap["date"]
+        except (ValueError, AttributeError):
+            return False  # a line that nobody can read stays where it is
+    rows = [line for line in old if line.strip() and not today(line)] + [json.dumps(snap, ensure_ascii=False)]
+    sw.write_text(path, "\n".join(rows) + "\n", "surrogateescape")
 
 
 def metrics(out, weeks=12, project=None):
