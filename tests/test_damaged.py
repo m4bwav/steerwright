@@ -40,7 +40,7 @@ class Damaged(unittest.TestCase):
         return set(json.loads(self.reg.read_text(encoding="utf-8"))["projects"])
 
     def test_a_registry_nobody_can_read_stops_every_command(self):
-        for bad in (self.good[:len(self.good) // 2], b"", b"\0" * 300, b"\x80\xff\x01", b"[]", b"null", b'{"projects": [1]}'):
+        for bad in (self.good[:len(self.good) // 2], b"", b"\0" * 300, b"\x80\xff\x01", b"[]", b"null", b'{"projects": [1]}', b'{"projects": {"alpha": 5}}'):
             self.reg.write_bytes(bad)
             for args in (("add", "Beta", "--path", str(self.home)), ("wip", "4"), ("status",), ("inbox",)):
                 said = self.run_sw(*args)
@@ -84,6 +84,10 @@ class Damaged(unittest.TestCase):
         with mock.patch.object(sw, "read_text", side_effect=PermissionError(13, "Permission denied")):
             inbox.record_history(out)
         self.assertEqual(h.read_bytes(), before)
+        cut = '{"date": "2020-01-06"}\n'.encode("utf-16") + b"a"
+        h.write_bytes(cut)
+        inbox.record_history(out)
+        self.assertEqual(h.read_bytes(), cut)
         h.unlink()
         inbox.record_history(out)
         self.assertEqual(len(h.read_bytes().splitlines()), 1)

@@ -307,7 +307,7 @@ def record_history(out):
         old = sw.read_text(path, "surrogateescape").replace("\r\n", "\n").split("\n")
     except FileNotFoundError:
         old = []
-    except OSError:  # locked: a day without a snapshot is better than a new file over the history
+    except (OSError, UnicodeDecodeError):  # locked, or a UTF-16 file cut off: a day without a snapshot is better than a new file over the history
         return
 
     def today(line):

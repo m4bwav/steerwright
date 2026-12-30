@@ -196,6 +196,9 @@ def load():
         data = json.loads(read_text(path))
         if not isinstance(data, dict) or not isinstance(data.get("projects", {}), dict):
             raise ValueError("it holds no register of projects")
+        odd = [k for k, p in data.get("projects", {}).items() if not isinstance(p, dict)]
+        if odd:
+            raise ValueError(f"project {odd[0]!r} is not a record")
     except FileNotFoundError:
         data = {"steerwright": 1, "wip_limit": DEFAULT_WIP, "projects": {}}
     except (OSError, ValueError) as e:
