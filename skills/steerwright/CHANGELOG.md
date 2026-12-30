@@ -4,6 +4,15 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
+### C-20261229-1 · 2026-12-29 · a damaged registry is never replaced by an empty one (0.13.4)
+- because: `projects.json` that could not be read counted as "no projects yet", and the next `add` wrote the empty one over it, exit code 0. A file cut off by a power failure did it, and so did a byte order mark, which Windows PowerShell writes. Found by running `add` on 13 damaged copies (testwright `badfile`): 3 lost all projects, now none
+- files: scripts/sw.py (`load`, `read_text`, `main`, `/ping`), scripts/inbox.py (`record_history`), tests/test_damaged.py
+- A registry that cannot be read stops every command with the path, and nothing is written. A byte order mark and UTF-16 are read. `inbox-history.jsonl` keeps lines it cannot read and is left alone while another program holds it. The server still answers `/ping`.
+
+### C-20261224-1 · 2026-12-24 · tidy takes links out of a worktree before Git removes it (0.13.4)
+- because: Git follows a junction inside a worktree and deletes the files behind it (#30)
+- files: scripts/tidy.py, SKILL.md, tests/test_tidy_links.py
+
 ### C-20261223-1 · 2026-12-23 · the inbox reads numbered lists and more headings (0.13.3)
 - because: it read only bullets under "## Waiting on NAME". Numbered lists, and lists under "Waits on", "Waiting for" or "Open, needs", were skipped without a word: on one registry nothing was read from 8 of the 12 handoff files that had something waiting
 - files: scripts/inbox.py (`handoff_bullets`), SKILL.md (sources of the inbox), tests/test_inbox.py
