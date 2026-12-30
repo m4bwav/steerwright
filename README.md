@@ -47,6 +47,10 @@ steerwright is the hub: it reads what its siblings leave on disk and links to th
 - [grindwright](https://github.com/m4bwav/grindwright): it shows the grind ledger by lane and rebuilds grindwright's index, so you can see where each project's work is going.
 - [chainwright](https://github.com/m4bwav/chainwright): it lists chain runs with their sessions and ledgers. chainwright and grindwright pages link back to the hub when it is installed.
 
+## Install
+
+Google Antigravity: `agy plugin install https://github.com/m4bwav/steerwright`.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE). Security: [SECURITY.md](SECURITY.md).
