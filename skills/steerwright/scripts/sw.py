@@ -48,6 +48,7 @@ import sys
 import threading
 import time
 import types
+import unicodedata
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -681,15 +682,20 @@ def review_findings(p, g, f, wip_over, stall_weeks=STALL_WEEKS):
 
 
 def plain(text):
-    return " ".join(re.findall(r"\w+", str(text).casefold()))
+    """A title without case and punctuation; + and # stay (C, C++ and C# are three things), and so do the marks of other scripts."""
+    text = unicodedata.normalize("NFC", str(text)).casefold()
+    return " ".join("".join(c if c.isalnum() or c in "+#" or unicodedata.category(c)[0] == "M" else " " for c in text).split())
 
 
 def agreed_actions(g, p):
     """What the last review agreed on, each with what became of it: done, dropped, open, or unknown when no item has
-    that title. An item finished before they were agreed on is not the one that was meant. Two items of one title: open wins."""
+    that title. An item finished before they were agreed on is not the one that was meant. Two items of one title: open wins.
+    A title inside a longer action may be a part of it ("write the intro and record the voice"): that item can show the
+    action open, never done. Only its id beside it ("s004: write the intro") is no more work."""
     since = parse_ts((p or {}).get("agreed"))
     out = []
-    for act in (p or {}).get("next_actions") or []:
+    acts = (p or {}).get("next_actions") or []
+    for act in [acts] if isinstance(acts, str) else acts if isinstance(acts, list) else []:
         words, found = f" {plain(act)} ", set()
         if words.startswith(" answer ") and re.fullmatch(r" answer \d+ open askwright question s ", words):
             continue  # a live count: next_actions writes today's one
@@ -698,6 +704,9 @@ def agreed_actions(g, p):
             if not title or not (words.strip() == title or (len(title.split()) > 2 and f" {title} " in words)):
                 continue
             if i["state"] == "done" and since and i.get("done") and i["done"].date() < since.date():
+                continue
+            rest = words.replace(f" {title} ", " ", 1).split()
+            if i["state"] in ("done", "dropped") and not all(re.fullmatch(r"#?[a-z]{0,4}\d+", w) for w in rest):
                 continue
             found.add(i["state"] if i["state"] in ("done", "dropped") else "open")
         out.append((str(act), next((s for s in ("open", "done", "dropped") if s in found), "unknown")))

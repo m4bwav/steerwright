@@ -188,16 +188,22 @@ class Commands(unittest.TestCase):
                        item("Hang a lamp", "dropped"), item("call", "done", later), item("Buy wood", "done", later), item("Buy wood", "todo"),
                        item(None, "todo")],
              "asks_open": 2, "prompts": []}
-        acts = ["paint the DOOR.", "Sand it", "Oil the hinge", "s004: Hang a lamp, then test it", "call the printer", "buy wood",
+        acts = ["paint the DOOR.", "Sand it", "Oil the hinge", "s004: Hang a lamp", "call the printer", "buy wood",
                 "Answer 5 open askwright question(s)", "!"]
         p = {"next_actions": acts, "agreed": then.date().isoformat()}
         self.assertEqual([s for _, s in sw.agreed_actions(g, p)], ["done", "open", "unknown", "dropped", "unknown", "open", "unknown"])
         self.assertEqual(sw.next_actions(g, 9, p), ["Answer 2 open askwright question(s)", "Sand it", "Oil the hinge", "call the printer", "buy wood", "!"])
         text = sw.agreed_doc(g, p)[0]["text"]
         self.assertIn("Agreed last time (2026-12-20), 1 of 7 known to be done:\n- done: paint the DOOR.\n- open: Sand it\n- done or not? no item", text)
+        for act, title, want in (("Paint the door frame", "Paint the door", "unknown"), ("Write the intro and record the voice", "Write the intro", "unknown"),
+                                 ("Don't ship the beta yet", "ship the beta", "unknown"), ("Fix the login bug (s004)", "Fix the login bug", "done"),
+                                 ("#12 Fix the login bug", "Fix the login bug", "done"), ("C++ port", "C port", "unknown"), ("cafe\u0301 menu", "caf\u00e9 menu", "done"),
+                                 ("\u0915\u093f", "\u0915\u093e", "unknown"), ("Stra\u00dfe", "STRASSE", "done")):
+            self.assertEqual(sw.agreed_actions({"items": [item(title, "done", later)]}, {"next_actions": [act]}), [(act, want)])
+        self.assertEqual(sw.agreed_actions({"items": [item("Paint the door", "doing")]}, {"next_actions": "Paint the door frame"}), [("Paint the door frame", "open")])
         del p["agreed"]  # a registry from before 0.14.0
         self.assertEqual(sw.agreed_actions(g, p)[2][1], "done")
-        for none in ({}, {"next_actions": None}, {"next_actions": []}):
+        for none in ({}, {"next_actions": None}, {"next_actions": []}, {"next_actions": 5}):
             self.assertEqual((sw.agreed_doc(g, none), sw.agreed_actions(g, none)), ([], []))
 
     def test_done_action_leaves_the_next_review(self):
