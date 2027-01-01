@@ -55,7 +55,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.13.5"
+VERSION = "0.14.0"
 STATUSES = ("active", "parked", "tabled", "abandoned", "done")
 KINDS = ("software", "game", "film", "art", "music", "writing", "engineering", "other")
 DEFAULT_PORT = 47630
@@ -680,15 +680,53 @@ def review_findings(p, g, f, wip_over, stall_weeks=STALL_WEEKS):
     return flags, guess
 
 
+def plain(text):
+    return " ".join(re.findall(r"\w+", str(text).casefold()))
+
+
+def agreed_actions(g, p):
+    """What the last review agreed on, each with what became of it: done, dropped, open, or unknown when no item has
+    that title. An item finished before they were agreed on is not the one that was meant. Two items of one title: open wins."""
+    since = parse_ts((p or {}).get("agreed"))
+    out = []
+    for act in (p or {}).get("next_actions") or []:
+        words, found = f" {plain(act)} ", set()
+        if words.startswith(" answer ") and re.fullmatch(r" answer \d+ open askwright question s ", words):
+            continue  # a live count: next_actions writes today's one
+        for i in g["items"]:
+            title = plain(i.get("title") or "")
+            if not title or not (words.strip() == title or (len(title.split()) > 2 and f" {title} " in words)):
+                continue
+            if i["state"] == "done" and since and i.get("done") and i["done"].date() < since.date():
+                continue
+            found.add(i["state"] if i["state"] in ("done", "dropped") else "open")
+        out.append((str(act), next((s for s in ("open", "done", "dropped") if s in found), "unknown")))
+    return out
+
+
+def agreed_doc(g, p):
+    acts = agreed_actions(g, p)
+    if not acts:
+        return []
+    when = str(p.get("agreed") or "")[:10]
+    done = sum(s == "done" for _, s in acts)
+    lines = [f"- {s if s != 'unknown' else 'done or not? no item has this title'}: {a}" for a, s in acts]
+    return [{"type": "text", "text": f"Agreed last time{f' ({when})' if when else ''}, {done} of {len(acts)} known to be done:\n" + "\n".join(lines)}]
+
+
 def next_actions(g, n=3, p=None):
-    acts = list((p or {}).get("next_actions") or [])
+    acts = [a for a, s in agreed_actions(g, p) if s in ("open", "unknown")]
     acts += [i["title"] for i in sorted((i for i in g["items"] if i["state"] == "doing"), key=lambda i: i["created"] or datetime.min)]
     acts += [i["title"] for i in g["items"] if i["state"] == "todo"]
     if g["asks_open"]:
         acts.insert(0, f"Answer {g['asks_open']} open askwright question(s)")
     if not acts and g["prompts"]:
         acts.append(f"Run the continue prompt {g['prompts'][0]['path']}")
-    return acts[:n]
+    once = {}
+    for a in acts:  # an agreed action is often the title of an open item
+        if a:
+            once.setdefault(plain(a) or a, a)
+    return list(once.values())[:n]
 
 
 def ask_script():
@@ -806,7 +844,7 @@ def build_review_set(key, p, g, f, flags, guess, acts):
              {"id": "decision", "kind": "choice", "title": "Keep, table or abandon",
               "question": f"What should happen to {p['name']} now?", "why": why,
               "one_pager": [{"type": "text", "text": "Findings:\n- " + "\n- ".join(flags or ["No kill criterion met."])},
-                            {"type": "text", "text": "Facts:\n- " + "\n- ".join(facts)}] + review_docs(g) + waiting_doc(key),
+                            {"type": "text", "text": "Facts:\n- " + "\n- ".join(facts)}] + agreed_doc(g, p) + review_docs(g) + waiting_doc(key),
               "options": [{"id": "keep", "label": "Keep going", "consequence": "Stays active; next actions below."},
                           {"id": "table", "label": "Table it", "consequence": "Parked with a revisit date and wake condition."},
                           {"id": "shelve", "label": "Table indefinitely", "consequence": "Parked with no date; it never wakes on its own, only when you reactivate it."},
@@ -1799,6 +1837,8 @@ def cmd_merge(a):
         for field in ("goal", "done_when", "target", "next_actions"):
             if p.get(field) and not tp.get(field):
                 tp[field] = p[field]
+                if field == "next_actions" and p.get("agreed"):
+                    tp["agreed"] = p["agreed"]
         alias = tp.setdefault("sources", {}).setdefault("askwright", [])  # its question sets still match by name
         if p["name"] not in alias:
             alias.append(p["name"])
@@ -1864,7 +1904,7 @@ def cmd_apply_review(a):
         if choice == "keep":
             acts = [x.strip() for x in re.split(r"[;\n]", txt("next")) if x.strip()]
             if acts:
-                p["next_actions"] = acts[:3]
+                p.update(next_actions=acts[:3], agreed=today().isoformat())
             log_event(p, "review: keep", "; ".join(acts) + (f" ({note})" if note else ""))
         elif choice in ("table", "shelve"):
             w = txt("wake")

@@ -122,6 +122,7 @@ Verdict key: **fits** (run as is), **adapt** (keep the purpose, change the form)
 - End of session: update HANDOFF.md and the item log.
 
 **Weekly review (30 to 60 minutes)**
+0. Look back first: what of last week's goal and agreed actions is done? `sw.py review` lists them. Agree on no more items than that week finished.
 1. Collect: inboxes, notes, agent outputs, decision pages.
 2. Update the log; check the throughput run chart, burn-up and aging WIP.
 3. Re-run Monte Carlo for each active project (50/85 percent).

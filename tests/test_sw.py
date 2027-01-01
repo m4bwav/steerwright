@@ -181,6 +181,42 @@ class Commands(unittest.TestCase):
             self.assertEqual(p["next_actions"], ["a", "b", "c"])
             self.assertEqual(sw.next_actions({"items": [], "asks_open": 0, "prompts": []}, 3, p), ["a", "b", "c"])
 
+    def test_review_looks_back_at_what_was_agreed(self):
+        item = lambda t, s, done=None: {"title": t, "state": s, "done": done, "created": None}
+        then, later, before = datetime(2026, 12, 20), datetime(2026, 12, 20, 9), datetime(2026, 12, 1)
+        g = {"items": [item("Paint the door", "done", later), item("Sand it", "doing"), item("Oil the hinge", "done", before),
+                       item("Hang a lamp", "dropped"), item("call", "done", later), item("Buy wood", "done", later), item("Buy wood", "todo"),
+                       item(None, "todo")],
+             "asks_open": 2, "prompts": []}
+        acts = ["paint the DOOR.", "Sand it", "Oil the hinge", "s004: Hang a lamp, then test it", "call the printer", "buy wood",
+                "Answer 5 open askwright question(s)", "!"]
+        p = {"next_actions": acts, "agreed": then.date().isoformat()}
+        self.assertEqual([s for _, s in sw.agreed_actions(g, p)], ["done", "open", "unknown", "dropped", "unknown", "open", "unknown"])
+        self.assertEqual(sw.next_actions(g, 9, p), ["Answer 2 open askwright question(s)", "Sand it", "Oil the hinge", "call the printer", "buy wood", "!"])
+        text = sw.agreed_doc(g, p)[0]["text"]
+        self.assertIn("Agreed last time (2026-12-20), 1 of 7 known to be done:\n- done: paint the DOOR.\n- open: Sand it\n- done or not? no item", text)
+        del p["agreed"]  # a registry from before 0.14.0
+        self.assertEqual(sw.agreed_actions(g, p)[2][1], "done")
+        for none in ({}, {"next_actions": None}, {"next_actions": []}):
+            self.assertEqual((sw.agreed_doc(g, none), sw.agreed_actions(g, none)), ([], []))
+
+    def test_done_action_leaves_the_next_review(self):
+        with Env() as d:
+            quiet(["add", "k", "--path", str(d / "k")])
+            quiet(["item", "k", "add", "Write the intro"])
+            quiet(["item", "k", "add", "Record the voice"])
+            s = d / "steer" / "reviews" / "steer-k-2026-11-09"
+            sw.write_json(s / "questions.json", {"questions": []})
+            sw.write_json(s / "answers.json", {"answers": {"decision": {"choice": "keep", "state": "answered"},
+                                                            "next": {"text": "Write the intro; Record the voice", "state": "answered"}}})
+            quiet(["apply-review"])
+            self.assertEqual(sw.load()["projects"]["k"]["agreed"], sw.today().isoformat())
+            quiet(["item", "k", "done", "Write the intro"])
+            quiet(["review", "k", "--no-serve"])
+            q = sw.read_json(d / "steer" / "reviews" / f"steer-k-{sw.today().isoformat()}" / "questions.json")["questions"]
+            self.assertIn("1 of 2 known to be done:\n- done: Write the intro\n- open: Record the voice", json.dumps(q[0]["one_pager"]).replace("\\n", "\n"))
+            self.assertEqual(q[1]["guess"]["text"], "Record the voice")
+
     def test_apply_review_marks_set_consumed_in_askwright(self):
         with Env() as d:
             data = sw.load()

@@ -4,6 +4,11 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
+### C-20270101-2 · 2027-01-01 · the weekly review looks back at what was agreed (0.14.0)
+- because: R-20270101-1. An agreed action was stored and never compared with the items: once done, it came back as the first proposal of every later review, and on the project page. A stored "Answer N open questions" stayed beside today's count, and an action that is also an open item was listed twice
+- files: scripts/sw.py (`agreed_actions`, `agreed_doc`, `next_actions`, `apply-review` stores the date, `merge` keeps it), SKILL.md (weekly review), references/rituals.md, references/books.md, tests/test_sw.py, version fields
+- The review page lists last time's actions as done, open, dropped, or "done or not?" when no item has that title. Done and dropped ones leave the proposals.
+
 ### C-20270101-1 · 2027-01-01 · a way out of a blocking unknown (0.13.5)
 - because: the stall list named "a blocking unknown, with no next step" and offered no remedy for it; the table rule only parked it. Knapp, Sprint (2016), ch. 4, 12, 13 and 17. Book rule, unverified; no trial with an agent was run
 - files: references/rituals.md (Question sprint), references/creative-and-solo.md (what restarts a project, when to table), references/glossary.md, version fields
