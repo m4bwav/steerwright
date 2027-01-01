@@ -2,7 +2,7 @@
 
 Purpose: choose which planning and review rituals a solo maker working with AI agent sessions should run, and how often.
 
-On this page: standup, sprint planning, sprint review, retrospective, refinement, pre-mortem, post-mortem, weekly review, betting table, quarterly planning, stage gate, kill criteria. The recommended solo cadence is at the end; start there.
+On this page: standup, sprint planning, sprint review, retrospective, refinement, pre-mortem, post-mortem, weekly review, betting table, quarterly planning, stage gate, question sprint, kill criteria. The recommended solo cadence is at the end; start there.
 
 Sources (links checked 2026-12-22):
 - Scrum Guide 2020 (events and timeboxes), still current: https://scrumguides.org/scrum-guide.html
@@ -97,6 +97,13 @@ Verdict key: **fits** (run as is), **adapt** (keep the purpose, change the form)
 - **Steps:** deliverables for the gate; criteria (must-meet and should-meet); decision; resources for the next stage.
 - **Timing:** at each gate (idea, scoping, business case, development, testing, launch).
 - **Verdict: adapt.** Drop the committee. Keep gates at natural points: after a prototype, before a big render or spend, before a public release. Use kill criteria as the must-meet list.
+
+## Question sprint (after Knapp, *Sprint*, 2016)
+
+- **Purpose:** turn a blocking unknown into an answer within a week. Not Scrum's sprint: it ends with an answer, not with an increment.
+- **Steps:** imagine the project failed and write the cause as one question; write down which answer leads to which next step (if both lead to the same step, do not test); build the cheapest thing that looks real enough to react to; put it before people who fit, or run it if the unknown is technical; answer the question in one line and take the step.
+- **Timing:** one to five days, once per unknown, with the end date set at the start.
+- **Verdict: adapt.** The book wants a team of up to seven and five full days, and says a solo run is weaker. Alone, keep the question, the fake and five outside people; agents build the fake, they do not stand in for the people. Only for a project that is stuck on not knowing. One that is too big needs a scope cut, one that bores its maker a decision to keep, table or stop. Evidence: the authors' own hundred or so sprints, no comparison. What five people will miss: ludowright's playtesting page.
 
 ## Kill criteria and the quitting review (Annie Duke)
 

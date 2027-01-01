@@ -71,6 +71,7 @@ Checked 2026-11-09, links again on 2026-12-22. The terms are in alphabetical ord
 - **Programme**: A group of related projects managed together for a shared benefit.
 - **Prototype**: A quick, rough build to answer a question. Usually thrown away.
 - **Pull system**: Start new work only when there is capacity, rather than pushing work in.
+- **Question sprint** (design sprint): One to five days that turn a blocking unknown into an answer with a believable fake and a few outside people. Not a Scrum sprint.
 - **RACI**: A table of who is Responsible, Accountable, Consulted and Informed for each task.
 - **RAID log**: One list of Risks, Assumptions, Issues and Dependencies.
 - **Refinement**: Ongoing work to split, clarify and size backlog items before they are picked up.

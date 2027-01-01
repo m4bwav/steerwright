@@ -76,6 +76,7 @@ What restarts a stalled project:
 - **Cutting scope** to a version that can ship (Acuff, Shape Up).
 - A **visible deadline or audience** (a show, a release date, someone waiting).
 - **Answering the blocking decision**, even with a default.
+- **Testing the blocking unknown** (point 6): a [question sprint](rituals.md#question-sprint-after-knapp-sprint-2016) gives it an end date.
 - **Progress made visible** (Amabile and Kramer, *The Progress Principle*, 2011: small wins are the strongest day-to-day motivator in their diary study of knowledge workers).
 - A **fresh look**: a short review of what exists, which often shows it is closer to done than it feels.
 
@@ -99,7 +100,7 @@ Decide these when a project starts or is first reviewed. Write them in the proje
 1. It is waiting on something outside your control (a model, a tool, a person) for more than two weeks.
 2. No real progress in 30 days while other projects are moving, but the reason for it still holds.
 3. A WIP slot is needed for a higher-value project.
-4. A blocking unknown has no next step yet.
+4. A blocking unknown has no next step yet, and a [question sprint](rituals.md#question-sprint-after-knapp-sprint-2016) is not worth a week now.
 Default revisit: 30 days for things waiting on a tool or person; 90 days for things parked for priority.
 
 **Done means:** shipped to its audience (released, published, shown, merged and tagged), with a short close note of what was learned.
