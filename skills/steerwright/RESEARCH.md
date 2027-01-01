@@ -58,6 +58,15 @@ Best sources: vendor changelogs, the standards bodies, metr.org. Noisy: "best al
 
 Newest first.
 
+### R-20270101-1 · 2027-01-01 · Practice: open the week with result against expectation (Beck and Andres)
+- Summary: Kent Beck with Cynthia Andres, *Extreme Programming Explained*, 2nd edition (2004), ch. 7 (Weekly Cycle): compare last week's result with what was expected, then choose; ch. 12: plan about as much as was finished last week. The authors' experience, no measurement. The forecast here gives a range from up to 12 weeks and stays the better tool for dates; the simple rule only helps to choose the week's list.
+- Checked on one registry of 30 projects (642 items): next actions are the same as before for all 30. Of 636 different titles none matches another item, so a wrong "done" is unlikely. Only 2 projects had agreed actions, both in free words that no item has, so "done or not?" will be the usual answer until actions are item titles.
+- Left out: a finding that names the state where work piles up (ch. 11). `rituals.md` has it monthly with the cumulative flow chart, and the inbox counts what waits on the person. Slack is in `rituals.md` too.
+- Track: practice
+- Sources: the book
+- Magnitude: 0.15
+- Applied: C-20270101-2
+
 ### R-20261222-1 · 2026-12-22 · Which periods a throughput forecast may count
 - Summary: the script drew from "the last 12 weeks" for every project. For a two-week-old project that finishes 10 a week with 20 left it answered 10 weeks at 50 % where the arithmetic gives 2, because weeks before the project and the running week entered as zeros. Magennis gives the size rule: the chance that the next value falls inside the range of n samples is (n - 1) / (n + 1), so 78 % at 8 and 83 % at 11.
 - Track: testing

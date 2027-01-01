@@ -116,14 +116,14 @@ class OwnItems(unittest.TestCase):
             register(d, "one", [own(1, 5), own(2, 5)], goal="ship it", target="2027-03-01",
                      milestones=[{"id": "m1", "title": "slice", "date": None, "state": "open"}],
                      risks=[{"id": "r1", "text": "printer", "likelihood": "low", "impact": "low", "plan": "", "state": "open"}],
-                     next_actions=["call the printer"])
+                     next_actions=["call the printer"], agreed="2026-12-01")
             register(d, "two", [own(1, 5)], milestones=[{"id": "m1", "title": "beta", "date": None, "state": "open"}])
             quiet(["merge", "one", "--into", "two"])
             quiet(["item", "two", "add", "new"])
             p = sw.load()["projects"]["two"]
             for rows, n in ((p["items"], 4), (p["milestones"], 2), (p["risks"], 1)):
                 self.assertEqual(len({r["id"] for r in rows}), n, rows)
-            self.assertEqual((p["goal"], p["target"], p["next_actions"]), ("ship it", "2027-03-01", ["call the printer"]))
+            self.assertEqual((p["goal"], p["target"], p["next_actions"], p["agreed"]), ("ship it", "2027-03-01", ["call the printer"], "2026-12-01"))
             self.assertIn("one", p["sources"]["askwright"])  # question sets filed under the old name still match
 
     def test_rows_are_found_by_id_or_title(self):

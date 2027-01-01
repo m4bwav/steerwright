@@ -54,8 +54,8 @@ On Windows, Git before 2.54 follows a junction (`mklink /J`, a linked `node_modu
 
 Only when the user asks. For each active project, quietest first when over the WIP limit:
 
-1. `sw.py review NAME`. It checks the kill criteria: no progress for the stall weeks, 85 % forecast past the target, over the WIP limit, no definition of done, open questions. Its guess is low confidence. The page also shows the HANDOFF, what waits on the user and the last tidy counts.
-2. Say that the page is up. Never fill an unanswered question with the guess.
+1. `sw.py review NAME`. It checks the kill criteria: no progress for the stall weeks, 85 % forecast past the target, over the WIP limit, no definition of done, open questions. Its guess is low confidence. The page also shows what was agreed last time and which of it is done, the HANDOFF, what waits on the user and the last tidy counts.
+2. Say that the page is up. Name the agreed actions marked "done or not?" and ask about them: no item has their title, so the script cannot know. Never fill an unanswered question with the guess.
 3. Later `sw.py apply-review`. Keep stores the next three actions, table the revisit date and wake condition, abandon the post-mortem. Then move what is reusable from an abandoned project into the right plugin or note.
 
 ## Advice
