@@ -4,6 +4,10 @@ Every change to SKILL.md and its companions, newest first, each with the reason.
 
 Entry shape: `### C-YYYYMMDD-n · date · one-line summary`, then `because:`, `files:`, and a sentence on what changed.
 
+### C-20270101-1 · 2027-01-01 · a way out of a blocking unknown (0.13.5)
+- because: the stall list named "a blocking unknown, with no next step" and offered no remedy for it; the table rule only parked it. Knapp, Sprint (2016), ch. 4, 12, 13 and 17. Book rule, unverified; no trial with an agent was run
+- files: references/rituals.md (Question sprint), references/creative-and-solo.md (what restarts a project, when to table), references/glossary.md, version fields
+
 ### C-20261229-1 · 2026-12-29 · a damaged registry is never replaced by an empty one (0.13.4)
 - because: `projects.json` that could not be read counted as "no projects yet", and the next `add` wrote the empty one over it, exit code 0. A file cut off by a power failure did it, and so did a byte order mark, which Windows PowerShell writes. Found by running `add` on 13 damaged copies (testwright `badfile`): 3 lost all projects, now none
 - files: scripts/sw.py (`load`, `read_text`, `main`, `/ping`), scripts/inbox.py (`record_history`), tests/test_damaged.py
