@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import urllib.parse
 import sys
 import tempfile
@@ -205,6 +206,18 @@ class Commands(unittest.TestCase):
         self.assertEqual(sw.agreed_actions(g, p)[2][1], "done")
         for none in ({}, {"next_actions": None}, {"next_actions": []}, {"next_actions": 5}):
             self.assertEqual((sw.agreed_doc(g, none), sw.agreed_actions(g, none)), ([], []))
+
+    def test_askwright_takes_the_review_page(self):
+        ask = sw.ask_script()  # the real one, before Env hides it
+        with Env() as d:
+            quiet(["add", "k", "--path", str(d / "k")])
+            quiet(["review", "k", "--no-serve"])
+            s = d / "steer" / "reviews" / f"steer-k-{sw.today().isoformat()}"
+            for q in sw.read_json(s / "questions.json")["questions"]:
+                self.assertIn("weekly review of k, a project that is active", q["background"])
+            if ask:
+                r = subprocess.run([sys.executable, str(ask), "lint", str(s)], capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_done_action_leaves_the_next_review(self):
         with Env() as d:

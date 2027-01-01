@@ -847,6 +847,8 @@ def build_review_set(key, p, g, f, flags, guess, acts):
              f"Items: {f['done']} done, {f['remaining']} remaining",
              f"Throughput last 4 weeks: {sum(w['throughput'] for w in f['weeks'][-4:])}"]
     why = "Keeps the portfolio honest: a project is either moving, parked on purpose with a wake condition, or closed."
+    about = (f"This is the weekly review of {p['name']}, a project that is {p['status']} in your registry. Findings, facts and the project's own notes stand on the "
+             "first question. Your answers go into the registry; nothing in the project's files changes.")
     q = {"askwright": 1, "id": sid, "title": f"Weekly review: {p['name']}", "project": {"name": p["name"], "path": (p.get("paths") or [""])[0]},
          "asked_by": f"steerwright review, {stamp}", "context": p.get("goal") or "",
          "questions": [
@@ -872,6 +874,8 @@ def build_review_set(key, p, g, f, flags, guess, acts):
              {"id": "postmortem", "kind": "text", "title": "Post-mortem",
               "question": "Why is it ending, and what is worth keeping from it?", "why": "Recorded with the project; reusable parts get harvested.",
               "guess": {"text": "; ".join(flags) or "no longer wanted", "why": "the review findings", "confidence": "low"}, "show_if": {"question": "decision", "option": ["abandon"]}}]}
+    for x in q["questions"]:
+        x["background"] = about  # askwright refuses to show a question without one
     d = home() / "reviews" / sid
     write_json(d / "questions.json", q)
     return d
